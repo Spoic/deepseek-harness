@@ -1774,4 +1774,38 @@ describe('waiting for a cancelled run to stop', () => {
     await expect(first).resolves.toBe(5000)
     expect(runs).toHaveLength(1)
   })
+
+  it('opens a terminal through the transport and refuses a host that cannot spawn one', async () => {
+    const ctx = await boot(serve)
+    const output = new PassThrough()
+    const done = Promise.withResolvers<{ exitCode: number | null; signal: NodeJS.Signals | null }>()
+    const handle = {
+      pid: 42, output, done: done.promise,
+      write: async () => {}, resize: async () => {},
+      inspectForeground: async () => undefined,
+      inspectActivity: async () => ({ state: 'unknown' as const, revision: 0 }),
+      signalForeground: async () => 42,
+      terminate: async () => { output.end(); done.resolve({ exitCode: 0, signal: null }) },
+    }
+    ctx.execHosts.register({ handle: ExecHostHandle('pty'), displayName: 'PTY' }, {
+      open: () => Promise.reject(new Error('unused')),
+      spawnTerminal: async (spec) => {
+        expect(spec.cwd).toBe('/srv/app')
+        return handle
+      },
+    })
+    const opened = await ctx.execHosts.spawnTerminal(ExecHostHandle('pty'), {
+      cwd: '/srv/app', cols: 80, rows: 24, terminalType: 'xterm-256color', graceMs: 1000,
+      signal: new AbortController().signal,
+    })
+    expect(opened.pid).toBe(42)
+    await opened.terminate()
+    ctx.execHosts.register({ handle: ExecHostHandle('plain'), displayName: 'Plain' }, {
+      open: () => Promise.reject(new Error('unused')),
+    })
+    await expect(ctx.execHosts.spawnTerminal(ExecHostHandle('plain'), {
+      cwd: '/srv/app', cols: 80, rows: 24, terminalType: 'xterm-256color', graceMs: 1000,
+      signal: new AbortController().signal,
+    })).rejects.toEqual(withCode('EXEC_HOST_UNREACHABLE'))
+  })
 })

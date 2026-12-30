@@ -10,6 +10,7 @@ import { diffCardModel } from '../models/diff-card-model.ts'
 import { searchCardModel } from '../models/search-card-model.ts'
 import { terminalCardModel, terminalFailed } from '../models/terminal-card-model.ts'
 import { webCardModel } from '../models/web-card-model.ts'
+import { projectedHostId } from '../models/recorded-path.ts'
 import { formatResultImage, toolRowModel, type ToolRowVariant } from '../models/tool-call-model.ts'
 import { localizeAutoReviewDenial } from '../models/auto-review-denial.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
@@ -30,13 +31,16 @@ export type GenericToolCardProps = ToolCallOwnerProps & {
   t: ToolTreeProps['t']
   /** Bind the recorded file to the original Session. */
   getFileTriggerProps: (path: string) => ContextMenuTriggerProps
+  /** Session projection reader, used for the running call's current host. */
+  useProjection?: ToolTreeProps['useProjection']
 }
 
 /** @param props - current tool stage and locale. @returns its preparation or dispatched card. */
 export function GenericToolCard({
-  toolName, block, cwd, home, openFile, getFileTriggerProps, inspect, useDisclosure, t,
+  toolName, block, cwd, home, openFile, getFileTriggerProps, inspect, useDisclosure, useProjection, t,
 }: GenericToolCardProps) {
-  const model = toolRowModel(toolName, block, cwd, home, image => formatResultImage(image, t))
+  const currentHost = projectedHostId(useProjection)
+  const model = toolRowModel(toolName, block, cwd, home, image => formatResultImage(image, t), currentHost)
   const autoReview = model.autoReviewDenial === null
     ? null
     : localizeAutoReviewDenial(model.autoReviewDenial, t)
@@ -61,6 +65,7 @@ export function GenericToolCard({
       icon={VARIANT_ICONS[model.variant]}
       title={t(model.titleKey)}
       summary={model.summary}
+      summarySuffix={model.host}
       // Single-file tools never expose an args body — the path link is the only
       // args interaction. A card is not an args body: a read/write/edit row is
       // single-file AND carries a card, so the card expands under the path link.

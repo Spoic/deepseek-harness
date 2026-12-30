@@ -5,7 +5,7 @@
  */
 
 import type {} from '@deepseek-ai/dsh-working-directory'
-import { resolve } from 'node:path'
+import { posix, resolve, win32 } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -14,7 +14,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { TerminalSendOperation, TerminalSendResult, TerminalSessionId as TerminalSessionIdType, TerminalSignal } from '@deepseek-ai/dsh-terminal'
 import type {} from '@deepseek-ai/dsh-jobs'
 import { defineTool, ToolArgsError, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
-import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type { ToolDefinition, ToolHostTarget } from '@deepseek-ai/dsh-tools'
 import { sendSource } from './background.ts'
 import { boundTerminalText, renderList, renderRead, renderSend, renderSpawn } from './render.ts'
 
@@ -128,6 +128,20 @@ function sendAborted(): DOMException {
   return new DOMException('terminal send aborted', 'AbortError')
 }
 
+/**
+ * Resolve a terminal directory on the machine the call targets.
+ * @param base - Session directory on that machine.
+ * @param requested - model `cwd`, absolute or relative to `base`.
+ * @param remote - whether the call runs on an execution host.
+ * @returns the absolute directory the terminal starts in.
+ */
+function resolveTerminalCwd(base: string, requested: string | undefined, remote: boolean): string {
+  if (requested === undefined) return base
+  if (!remote) return resolve(base, requested)
+  const path = /^[a-zA-Z]:[\\/]/u.test(base) || base.startsWith('\\\\') ? win32 : posix
+  return path.isAbsolute(requested) ? requested : path.resolve(base, requested)
+}
+
 function sessionId(args: SessionArgs): TerminalSessionIdType {
   if (args.sessionId.length === 0) {
     throw new ToolArgsError(['sessionId must be a non-empty string'])
@@ -189,14 +203,16 @@ export function apply(ctx: Context, config: Config = {}): void {
       },
       render: (_args, value) => [{ type: 'text', text: renderSpawn(value, maxResultBytes) }],
     },
+    host: 'bound',
     async execute(args: SpawnArgs, exec) {
       if (args.type.length === 0) throw new ToolArgsError(['type must be a non-empty string'])
       const owner = requireAgent(exec.agent)
-      const cwd = await ctx.workingDirectory.ensure(owner, exec.signal)
+      const target: ToolHostTarget | undefined = exec.host
+      const cwd = target?.cwd ?? await ctx.workingDirectory.ensure(owner, exec.signal)
       const result = await ctx.terminals.spawn(owner, {
         type: args.type,
         ...args.name !== undefined ? { name: args.name } : {},
-        cwd: args.cwd === undefined ? cwd : resolve(cwd, args.cwd),
+        cwd: resolveTerminalCwd(cwd, args.cwd, target !== undefined),
       }, exec.signal)
       return result
     },
@@ -255,6 +271,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         }
         : null,
     },
+    host: 'bound',
     async execute(args: SendArgs, exec) {
       const owner = requireAgent(exec.agent)
       const id = sessionId(args)
@@ -333,6 +350,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       },
       render: (_args, value) => [{ type: 'text', text: renderRead(value, maxResultBytes) }],
     },
+    host: 'bound',
     execute(args: ReadArgs, exec) {
       const result = ctx.terminals.read(requireAgent(exec.agent), sessionId(args), {
         ...args.offset !== undefined ? { offset: args.offset } : {},
@@ -362,6 +380,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       },
       render: (args, value) => [{ type: 'text', text: `delivered ${args.signal} to foreground process group ${value.targetPgid}` }],
     },
+    host: 'bound',
     async execute(args: SignalArgs, exec) {
       return ctx.terminals.signal(requireAgent(exec.agent), sessionId(args), args.signal)
     },
@@ -391,6 +410,7 @@ export function apply(ctx: Context, config: Config = {}): void {
           : `terminal session ${value.sessionId} was already closing`,
       }],
     },
+    host: 'bound',
     async execute(args: SessionArgs, exec) {
       const id = sessionId(args)
       const closed = await ctx.terminals.kill(requireAgent(exec.agent), id)
@@ -408,6 +428,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       schema: { type: 'array', items: SESSION_SNAPSHOT_SCHEMA },
       render: (_args, value) => [{ type: 'text', text: renderList(value, maxResultBytes) }],
     },
+    host: 'bound',
     execute(_args: Record<string, never>, exec) {
       return Promise.resolve(ctx.terminals.list(requireAgent(exec.agent)))
     },

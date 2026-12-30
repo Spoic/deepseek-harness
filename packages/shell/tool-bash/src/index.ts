@@ -238,7 +238,7 @@ const BACKGROUND_UNAVAILABLE = 'background jobs unavailable: load @deepseek-ai/d
 function jobIdentity(args: BashToolArgs, exec: ToolExecution): Pick<JobSpec, 'kind' | 'label' | 'description' | 'toolCall' | 'owner'> {
   return {
     kind: 'bash',
-    label: args.command,
+    label: exec.host === undefined ? args.command : `${exec.host.id}: ${args.command}`,
     ...args.description !== undefined ? { description: args.description } : {},
     toolCall: { callId: exec.callId, rootCallId: exec.rootCallId },
     ...exec.agent ? { owner: exec.agent.id } : {},

@@ -129,7 +129,7 @@ Each new channel starts its own remote daemon process, including channels to the
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The provider contributes metadata and a transport; it implements no function-execution protocol. After trust checks and daemon bootstrap, SSH launches the bundled daemon in module mode with `serve --stdio`, and `--ripgrep` when ripgrep is installed, on the destination. The registry authenticates that channel before running functions over its common peer. The transport owns the SSH process and closes it when the registry releases the channel. Standard input and output carry frames; exit status and retained stderr explain connection termination. SSH config discovery composes this same plugin for each selected alias.
+The provider contributes metadata and a transport; it implements no function-execution protocol. After trust checks and daemon bootstrap, SSH launches the bundled daemon in module mode with `serve --stdio`, and `--ripgrep` when ripgrep is installed, on the destination. The registry authenticates that channel before running functions over its common peer. The transport owns the SSH process and closes it when the registry releases the channel. Standard input and output carry frames; exit status and retained stderr explain connection termination. SSH config discovery composes this same plugin for each selected alias. `spawnTerminal` uses the same host-key trust, then starts `ssh -tt` with a POSIX `cd` and a login shell; it does not start the daemon. Daemon stdio stays on `-T`.
 
 | File | Owns |
 |---|---|

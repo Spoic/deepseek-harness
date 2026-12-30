@@ -80,6 +80,25 @@ describe('TerminalController', () => {
     await controller.close(agent, id)
   })
 
+  it('uses a registered launch hook instead of the local subprocess spawn', async () => {
+    const { controller, agent, subprocess, handle } = fixture()
+    const remote = fakeHandle()
+    controller.registerLaunch(async (_agent, request) => ({
+      handle: remote.checked,
+      info: {
+        id: request.id, shell: { path: 'build', name: 'build', args: [] }, title: request.title,
+        cwd: '/srv/app', cols: request.cols, rows: request.rows, state: 'running', exitCode: null,
+        origin: request.origin, control: request.origin,
+      },
+    }))
+    const created = await controller.create(agent, request, signal())
+    expect(created).toMatchObject({ cwd: '/srv/app', shell: { name: 'build' } })
+    expect(subprocess.spawnTerminal).not.toHaveBeenCalled()
+    await controller.close(agent, id)
+    expect(remote.handle.terminate).toHaveBeenCalled()
+    expect(handle.terminate).not.toHaveBeenCalled()
+  })
+
   it('creates the environment default shell and keeps an existing identity when that default changes', async () => {
     const { controller, agent, subprocess } = fixture({ shell: undefined })
     subprocess.terminalEnvironment.mockResolvedValue({ platform: 'posix', defaultShell: '/usr/local/bin/zsh' })

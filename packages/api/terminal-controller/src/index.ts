@@ -6,6 +6,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
+import type { SubprocessTerminalHandle } from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import { Remote, RemoteError, TypertRemoteService, type RemoteStream } from '@deepseek-ai/dsh-typert-protocol'
 import { AgentTerminalHandle, type AgentTerminal, type AgentTerminalRequest } from './agent.ts'
@@ -20,6 +21,33 @@ import type {
 export type * from './types.ts'
 export { AgentTerminalError } from './agent.ts'
 export type { AgentTerminal, AgentTerminalErrorCode, AgentTerminalRequest } from './agent.ts'
+
+/**
+ * One allocation a registered launch hook may take over when the Session's terminals do not run on this machine.
+ * Returning undefined keeps the local spawn.
+ */
+export interface TerminalRemoteLaunchRequest {
+  readonly id: WebTerminalId
+  /** Requested directory; absent uses the Session working directory. */
+  readonly cwd?: string
+  readonly cols: number
+  readonly rows: number
+  readonly title: string
+  readonly origin: 'agent' | 'user'
+  readonly sandboxMode?: WebTerminalInfo['sandboxMode']
+  readonly env?: Readonly<Record<string, string>>
+}
+
+/**
+ * Spawn a terminal outside this machine's subprocess provider.
+ * @param agent - Session owner.
+ * @param request - identity, directory, dimensions and origin of the allocation.
+ * @param signal - allocation cancellation.
+ * @returns the live handle and published metadata, or undefined to keep the local spawn.
+ */
+export type TerminalRemoteLaunch = (
+  agent: Agent, request: TerminalRemoteLaunchRequest, signal: AbortSignal,
+) => Promise<{ readonly handle: SubprocessTerminalHandle; readonly info: WebTerminalInfo } | undefined>
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -128,6 +156,7 @@ export class TerminalController extends TypertRemoteService {
   private readonly owners = new Map<SessionId, OwnedSession>()
   private readonly rosters = new Map<SessionId, Set<() => void>>()
   private readonly lifetime = new AbortController()
+  private remoteLaunch: TerminalRemoteLaunch | undefined
 
   /**
    * @param ctx - Host context carrying typed Remote and execution providers.
@@ -206,7 +235,24 @@ export class TerminalController extends TypertRemoteService {
       return terminal.info
     }
     this.requireCapacity(owner)
-    return (await this.allocate(agent, owner, request.id, launchSignal => this.userLaunch(agent, request, launchSignal), signal)).info
+    return (await this.allocate(
+      agent, owner, request.id, launchSignal => this.userLaunch(agent, request, launchSignal), signal,
+      { id: request.id, cols: request.cols, rows: request.rows, title: request.id, origin: 'user' },
+    )).info
+  }
+
+  /**
+   * Take over terminal allocation for Sessions whose shells do not run on this machine. One hook is active at a time;
+   * a later registration replaces the earlier one. The disposer restores the previous hook.
+   * @param launch - returns a handle for a remote Session, or undefined to keep the local spawn.
+   * @returns a disposer that removes this registration.
+   */
+  registerLaunch(launch: TerminalRemoteLaunch): () => void {
+    const previous = this.remoteLaunch
+    this.remoteLaunch = launch
+    return () => {
+      if (this.remoteLaunch === launch) this.remoteLaunch = previous
+    }
   }
 
   /**
@@ -236,7 +282,14 @@ export class TerminalController extends TypertRemoteService {
     owner.agentPending.add(id)
     try {
       const launch = { ...request, title }
-      const terminal = await this.allocate(agent, owner, id, launchSignal => this.agentLaunch(agent, id, launch, launchSignal), signal)
+      const terminal = await this.allocate(
+        agent, owner, id, launchSignal => this.agentLaunch(agent, id, launch, launchSignal), signal,
+        {
+          id, cols: launch.cols, rows: launch.rows, title: launch.title, origin: 'agent',
+          sandboxMode: launch.policy.mode, ...launch.cwd === undefined ? {} : { cwd: launch.cwd },
+          ...launch.env === undefined ? {} : { env: launch.env },
+        },
+      )
       return new AgentTerminalHandle(terminal, () => this.close(agent, id))
     } finally {
       owner.agentPending.delete(id)
@@ -428,8 +481,9 @@ export class TerminalController extends TypertRemoteService {
 
   private async allocate(
     agent: Agent, owner: OwnedSession, id: WebTerminalId, prepare: (signal: AbortSignal) => Promise<TerminalLaunch>, signal: AbortSignal,
+    remote: TerminalRemoteLaunchRequest,
   ): Promise<BrowserTerminal> {
-    const allocation = this.spawn(agent, owner, id, prepare, AbortSignal.any([signal, this.lifetime.signal, owner.lifetime.signal]))
+    const allocation = this.spawn(agent, owner, id, prepare, AbortSignal.any([signal, this.lifetime.signal, owner.lifetime.signal]), remote)
     owner.pending.set(id, allocation)
     try {
       const terminal = await allocation
@@ -551,14 +605,19 @@ export class TerminalController extends TypertRemoteService {
 
   private async spawn(
     agent: Agent, owner: OwnedSession, id: WebTerminalId, prepare: (signal: AbortSignal) => Promise<TerminalLaunch>, signal: AbortSignal,
+    remote: TerminalRemoteLaunchRequest,
   ): Promise<BrowserTerminal> {
-    const { info, argv, env, release } = await prepare(signal)
-    const handle = await this.execution(agent).subprocess.spawnTerminal({
-      argv, cwd: info.cwd, cols: info.cols, rows: info.rows,
-      terminalType: 'xterm-256color', env,
-      shellActivity: true,
-      graceMs: this.config.disposeGraceMs, signal,
-    })
+    const launched = this.remoteLaunch === undefined ? undefined : await this.remoteLaunch(agent, remote, signal)
+    const prepared = launched === undefined ? await prepare(signal) : { info: launched.info, argv: [], env: {}, release: undefined }
+    const { info, argv, env, release } = prepared
+    const handle = launched === undefined
+      ? await this.execution(agent).subprocess.spawnTerminal({
+        argv, cwd: info.cwd, cols: info.cols, rows: info.rows,
+        terminalType: 'xterm-256color', env,
+        shellActivity: true,
+        graceMs: this.config.disposeGraceMs, signal,
+      })
+      : launched.handle
     try {
       signal.throwIfAborted()
       return new BrowserTerminal(handle, info, this.config.scrollback, this.config.maxBufferedBytes, release)

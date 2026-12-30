@@ -4,7 +4,7 @@ import { isAbsolute } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import schema from '@deepseek-ai/schemastery'
 import { z } from 'zod'
-import type { ExecHostTransport } from '@deepseek-ai/dsh-exec-host'
+import type { ExecHostTerminalHandle, ExecHostTerminalSpawn, ExecHostTransport } from '@deepseek-ai/dsh-exec-host'
 import { resolveRgPath } from '@deepseek-ai/dsh-util-ripgrep'
 import { daemonLaunchArgv } from './launch.ts'
 import type {} from '@deepseek-ai/dsh-subprocess'
@@ -92,6 +92,15 @@ export function apply(ctx: Context, config: Config): void {
         input: child.stdout, output: child.stdin, security: { kind: 'authenticated-transport' }, ended,
         close: () => { child.terminate() },
       }
+    },
+    async spawnTerminal(spec: ExecHostTerminalSpawn): Promise<ExecHostTerminalHandle> {
+      spec.signal.throwIfAborted()
+      const shell = process.env.SHELL ?? '/bin/sh'
+      return await ctx.subprocess.spawnTerminal({
+        argv: [shell, '-l'], cwd: spec.cwd, cols: spec.cols, rows: spec.rows, terminalType: spec.terminalType,
+        ...spec.env === undefined ? {} : { env: { ...spec.env } },
+        graceMs: spec.graceMs, signal: spec.signal,
+      })
     },
   }
   ctx.effect(() => ctx.execHosts.register({

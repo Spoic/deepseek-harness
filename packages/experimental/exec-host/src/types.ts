@@ -405,4 +405,81 @@ export interface ExecHostTransport {
    * Rejects on failure; the destination may contain incomplete data and the registry does not retry.
    */
   copy?(request: ExecHostCopyRequest, options: ExecHostCopyOptions): Promise<'copied' | 'unsupported'>
+  /**
+   * Open an interactive login shell on this execution host. Omitting this method means the host cannot run a PTY.
+   * @param spec - directory, dimensions, environment and cancellation of the allocation.
+   * @returns the live terminal; the caller owns later lifetime.
+   */
+  spawnTerminal?(spec: ExecHostTerminalSpawn): Promise<ExecHostTerminalHandle>
+}
+
+/** Allocation of one interactive terminal on an execution host. */
+export interface ExecHostTerminalSpawn {
+  /** Absolute directory on the execution host. */
+  readonly cwd: string
+  readonly cols: number
+  readonly rows: number
+  /** Terminal emulation advertised to the child through TERM. */
+  readonly terminalType: string
+  /** Variables added to the shell environment. */
+  readonly env?: Readonly<Record<string, string>>
+  /** TERM-to-KILL cleanup grace for the complete terminal session. */
+  readonly graceMs: number
+  /** Cancellation of terminal allocation; a published handle owns its later lifetime. */
+  readonly signal: AbortSignal
+  /** Asks a person to confirm a transport trust decision, if supplied; otherwise unconfirmed hosts are refused. */
+  readonly confirm?: NonNullable<ExecHostOpenContext['confirm']>
+}
+
+/** Current foreground process-group facts for one execution-host terminal. */
+export interface ExecHostTerminalForeground {
+  readonly processGroupId: number
+  readonly inputWaiting: boolean
+}
+
+/** Provider observation of shell lifecycle on one execution-host terminal. */
+export interface ExecHostTerminalActivity {
+  readonly state: 'idle' | 'busy' | 'unknown'
+  readonly revision: number
+}
+
+/** Signals an execution-host terminal may deliver to its foreground process group. */
+export type ExecHostTerminalSignal = 'SIGINT' | 'SIGTERM' | 'SIGKILL' | 'SIGTSTP' | 'SIGHUP'
+
+/** One live terminal process on an execution host. */
+export interface ExecHostTerminalHandle {
+  readonly pid: number
+  /** UTF-8 terminal output bytes in delivery order; ends after queued output when the terminal exits. */
+  readonly output: Readable
+  /** Resolves when the top-level process exits. */
+  readonly done: Promise<{ readonly exitCode: number | null; readonly signal: NodeJS.Signals | null }>
+  /**
+   * Write text to the terminal input.
+   * @param data - text to deliver without implicit newline conversion.
+   */
+  write(data: string): Promise<void>
+  /**
+   * Change the terminal dimensions and notify its foreground application.
+   * @param cols - positive terminal column count.
+   * @param rows - positive terminal row count.
+   */
+  resize(cols: number, rows: number): Promise<void>
+  /**
+   * Inspect the current foreground process group.
+   * @returns its id and input-wait fact, or undefined when no foreground group can be resolved.
+   */
+  inspectForeground(): Promise<ExecHostTerminalForeground | undefined>
+  /**
+   * Observe command activity without interpreting output or treating silence as completion.
+   * @returns a fresh observation; unsupported shells report unknown.
+   */
+  inspectActivity(): Promise<ExecHostTerminalActivity>
+  /**
+   * Deliver a signal to the current foreground process group.
+   * @param signal - permitted terminal signal.
+   * @returns the exact group id that received it.
+   */
+  signalForeground(signal: ExecHostTerminalSignal): Promise<number>
+  /** Idempotently terminate every terminal-session member the provider can still observe and await quiescence. */
+  terminate(): Promise<void>
 }

@@ -25,7 +25,7 @@ Session 携带一份列表，列出其工具调用可以在哪些机器上运行
 
 ## 延后事项
 
-列表限制的是工具调用，而不是 Host 插件。Host 插件通过 `ctx.execHosts` 到达每一台已注册的主机，读取项目指令和 skill（技能）的插件跟随 Session 日志所选的主机，不查阅列表。但列表的长度确实决定模型上下文：构建模型上下文的插件读取 `canSwitchHosts`，以确定所选的执行主机是否是该 Agent 唯一的机器。没有随附的入口会为一个 Session 记录多于一台机器。
+列表限制的是工具调用，而不是 Host 插件。Host 插件通过 `ctx.execHosts` 到达每一台已注册的主机，读取项目指令和 skill（技能）的插件跟随 Session 日志所选的主机，不查阅列表。但列表的长度确实决定模型上下文：构建模型上下文的插件读取 `canSwitchHosts`，以确定所选的执行主机是否是该 Agent 唯一的机器。执行主机 bundle 让远程工作区的 Session 以该工作区的主机为唯一机器启动，之后会话面板可以在人允许时记录更多已列出的机器。
 
 工具调用在执行主机上运行的 Session 不支持[创建建议](../../../../packages/extensions/creation-recommendations/README.zh.md)。创建建议的 Creator 在本机上的源目录中工作，而在父级的执行主机上启动的子级只能从父级的目录启动，因此 Creator 在那里启动失败。
 

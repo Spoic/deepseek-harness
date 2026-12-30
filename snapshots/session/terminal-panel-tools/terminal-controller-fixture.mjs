@@ -21,5 +21,6 @@ export function apply(ctx) {
         text: lines.join('\n'), totalLines: screen.length, lineBegin: request.offset, lineEnd: request.offset + lines.length, truncated: false,
       })
     },
+    registerLaunch: () => () => {},
   })
 }

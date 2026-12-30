@@ -38,3 +38,57 @@
   padding: 0 4px;
   content: '·' / '';
 }
+
+.allow {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.allowTitle {
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.allowHint {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.allowRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.select {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.select:disabled {
+  cursor: default;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.select:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
+.allowError {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--dsw-alias-state-danger, var(--dsw-alias-label-primary));
+}

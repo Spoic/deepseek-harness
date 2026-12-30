@@ -26,7 +26,8 @@ import { packageVersion } from './version.ts'
 import type {
   ExecHostAuthMechanism, ExecHostCapabilities, ExecHostChannel, ExecHostChannelSecurity, ExecHostConfirmation,
   ExecHostCopyOptions, ExecHostCopyRequest, ExecHostCopyResult, ExecHostFunction, ExecHostHandler, ExecHostHandlers,
-  ExecHostInfo, ExecHostLimits, ExecHostOpenProgressReporter, ExecHostOpenStage, ExecHostTransport, ExecHostValue,
+  ExecHostInfo, ExecHostLimits, ExecHostOpenProgressReporter, ExecHostOpenStage, ExecHostTerminalHandle,
+  ExecHostTerminalSpawn, ExecHostTransport, ExecHostValue,
 } from './types.ts'
 
 export { ExecHostError, SANDBOX_DENIED, SANDBOX_UNAVAILABLE, type ExecHostErrorCode } from './errors.ts'
@@ -39,7 +40,8 @@ export type {
   ExecHostHandler, ExecHostHandlers, ExecHostInfo, ExecHostKey, ExecHostLimits, ExecHostOpenContext,
   ExecHostOpenLogLevel, ExecHostOpenProgressReporter, ExecHostOpenStage,
   ExecHostRemoteFailure, ExecHostSandbox, ExecHostSandboxCapability, ExecHostSandboxEnforcement,
-  ExecHostSandboxRunner, ExecHostTransport, ExecHostValue,
+  ExecHostSandboxRunner, ExecHostTerminalActivity, ExecHostTerminalForeground, ExecHostTerminalHandle,
+  ExecHostTerminalSignal, ExecHostTerminalSpawn, ExecHostTransport, ExecHostValue,
 } from './types.ts'
 
 /** Connection and execution bounds shared by registered execution hosts. */
@@ -389,24 +391,57 @@ export class ExecHostRegistry extends Service {
    * directory, and its sandbox capability. Opens or reuses the execution host's connection, so the facts are those of
    * the daemon serving this registration; a daemon that goes idle and restarts reports the facts of its replacement.
    * @param handle - provider-owned execution host identifier.
-   * @param options - cancellation while the connection opens, and an optional reporter that receives the open's
+   * @param options - cancellation while the connection opens, an optional reporter that receives the open's
    * progress while this call waits for it: first the stage an open already in flight is in, then every stage and
-   * diagnostic line. A call that reconnects after the daemon hung up reports the second open as well, and a reporter
-   * that throws is logged without affecting the open.
+   * diagnostic line, and an optional `confirm` callback for a transport trust decision. A call that reconnects after
+   * the daemon hung up reports the second open as well, and a reporter that throws is logged without affecting the open.
    * @returns the daemon's platform, working directory, canonical home directory, and sandbox capability.
    * @throws {ExecHostError} `EXEC_HOST_UNREACHABLE` when the daemon cannot be reached, `EXEC_HOST_DISPOSED`
    * after disposal, and a transport's own `HarnessError`.
    */
   async capabilities(
-    handle: ExecHostHandle, options: { readonly signal: AbortSignal; readonly progress?: ExecHostOpenProgressReporter },
+    handle: ExecHostHandle, options: {
+      readonly signal: AbortSignal
+      readonly progress?: ExecHostOpenProgressReporter
+      readonly confirm?: (question: ExecHostConfirmation) => Promise<boolean>
+    },
   ): Promise<ExecHostCapabilities> {
     options.signal.throwIfAborted()
     if (this.disposal !== undefined) throw this.disposal
     // Opening the connection resolves the registration, which refuses a handle nobody registered; one reconnect covers a
     // daemon that hung up before it answered the handshake.
     for (let attempt = 0; ; attempt++) {
-      const connection = await this.connected(handle, { signal: options.signal }, attempt === 0, this.connections, options.progress)
+      const connection = await this.connected(
+        handle, { signal: options.signal, ...options.confirm === undefined ? {} : { confirm: options.confirm } },
+        attempt === 0, this.connections, options.progress,
+      )
       if (connection !== undefined) return connection.capabilities
+    }
+  }
+
+  /**
+   * Open an interactive login shell on one execution host. The PTY stays process-local: it survives a plugin reload
+   * and ends when this registry is disposed or the transport's process ends. This does not open the daemon.
+   * @param handle - provider-owned execution host identifier.
+   * @param spec - directory, dimensions, environment, cancellation and optional trust confirmation.
+   * @returns the live terminal.
+   * @throws {ExecHostError} `EXEC_HOST_UNREACHABLE` when the host is missing or cannot spawn a terminal,
+   * `EXEC_HOST_DISPOSED` after disposal, and a transport's own `HarnessError`.
+   */
+  async spawnTerminal(handle: ExecHostHandle, spec: ExecHostTerminalSpawn): Promise<ExecHostTerminalHandle> {
+    spec.signal.throwIfAborted()
+    if (this.disposal !== undefined) throw this.disposal
+    const { transport, lifetime } = this.registration(handle)
+    if (transport.spawnTerminal === undefined) {
+      throw new ExecHostError(`Execution host "${handle}" cannot open a terminal`, 'EXEC_HOST_UNREACHABLE')
+    }
+    const signal = AbortSignal.any([spec.signal, lifetime.signal, this.lifetime.signal])
+    try {
+      return await transport.spawnTerminal({ ...spec, signal })
+    } catch (cause) {
+      signal.throwIfAborted()
+      if (cause instanceof HarnessError) throw cause
+      throw new ExecHostError(`Terminal on execution host "${handle}" failed: ${asError(cause).message}`, 'EXEC_HOST_UNREACHABLE', { cause })
     }
   }
 

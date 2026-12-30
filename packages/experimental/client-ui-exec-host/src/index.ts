@@ -1,24 +1,28 @@
 /**
  * Host half of remote workspaces: the `execHostOption` Remote that follows the registered execution hosts, opens one
- * host's connection with its progress, browses that host's directories, and creates the local placeholder directory
- * of a directory on a host, which the workspace registry adopts as a workspace. Each top-level Session of such a
- * workspace may use that host alone and runs its tool calls in that directory: the plugin records both through
- * `ctx.execHostPolicy` when the Session's Agent is created.
+ * host's connection with its progress and host-key questions, browses that host's directories, creates the local
+ * placeholder directory of a directory on a host, which the workspace registry adopts as a workspace, and records
+ * which machines a live Session may use. Each top-level Session of such a workspace starts with that host alone and
+ * runs its tool calls in that directory: the plugin records both through `ctx.execHostPolicy` when the Session's
+ * Agent is created. A person may later allow other listed machines on that Session.
  * @module @deepseek-ai/dsh-client-ui-exec-host
  */
 
+import { randomUUID } from 'node:crypto'
 import { posix, resolve, win32 } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent, SessionStartSource } from '@deepseek-ai/dsh-agent'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ExecHostRegistry } from '@deepseek-ai/dsh-exec-host'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { ExecHostFiles } from '@deepseek-ai/dsh-fs-exec-host'
-import type { AllowedHost } from '@deepseek-ai/dsh-exec-host-policy'
+import type { AllowedHost, ExecHostPolicyService } from '@deepseek-ai/dsh-exec-host-policy'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import z from '@deepseek-ai/schemastery'
 import type {
   ExecHostOptionConnectProgress, ExecHostOptionDirectory, ExecHostOptionHost, ExecHostOptionListing,
-  ExecHostOptionUnavailableReason, ExecHostOptionWorkspace,
+  ExecHostOptionSessionAccess, ExecHostOptionSessionMachine, ExecHostOptionUnavailableReason, ExecHostOptionWorkspace,
 } from './types.ts'
 import { ensureRemoteWorkspace, ExecHostWorkspaceError, remoteWorkspaceOf } from './workspaces.ts'
 
@@ -152,6 +156,11 @@ export class ExecHostOptionService extends TypertRemoteService {
   private readonly watchers = new Set<() => void>()
   /** Ends every open stream when the plugin unloads. */
   private readonly lifetime = new AbortController()
+  /** Host-key questions waiting for a person's answer, keyed by the id the connect stream reported. */
+  private readonly confirms = new Map<string, {
+    readonly resolve: (accepted: boolean) => void
+    readonly reject: (reason: unknown) => void
+  }>()
 
   /**
    * @param ctx - the Host plugin context.
@@ -161,7 +170,11 @@ export class ExecHostOptionService extends TypertRemoteService {
     super(ctx, 'execHostOption')
     this.host = ctx
     this.store = resolve(config.workspaces)
-    ctx.effect(() => () => { this.lifetime.abort() }, 'execHostOption: host streams')
+    ctx.effect(() => () => {
+      this.lifetime.abort()
+      for (const pending of this.confirms.values()) pending.reject(this.lifetime.signal.reason)
+      this.confirms.clear()
+    }, 'execHostOption: host streams')
     const wake = (): void => { for (const notify of this.watchers) notify() }
     ctx.on('exec-hosts/change', wake)
     // The list also depends on which of the two services the Host runs, and either can load after a stream opened.
@@ -221,13 +234,35 @@ export class ExecHostOptionService extends TypertRemoteService {
       reported.push(progress)
       wake()
     }
+    const asked = new Set<string>()
     const failure = execHosts.capabilities(execHostHandle, {
       signal,
       progress: {
         stage: (stage) => { report({ kind: 'stage', stage }) },
         log: (level, message) => { report({ kind: 'log', line: level === 'info' ? message : `${level}: ${message}` }) },
       },
+      confirm: (question) => {
+        const id = randomUUID()
+        asked.add(id)
+        report({
+          kind: 'confirm', id, hostname: question.hostname, port: question.port,
+          keys: question.keys, detail: question.detail,
+        })
+        return new Promise<boolean>((resolve, reject) => {
+          const abort = (): void => {
+            this.confirms.delete(id)
+            reject(signal.reason instanceof Error ? signal.reason : new Error('The connection was aborted'))
+          }
+          if (signal.aborted) {
+            abort()
+            return
+          }
+          this.confirms.set(id, { resolve, reject })
+          signal.addEventListener('abort', abort, { once: true })
+        })
+      },
     }).then(() => undefined, (error: unknown) => ({ error })).finally(() => {
+      for (const id of asked) this.confirms.delete(id)
       open.settled = true
       wake()
     })
@@ -241,6 +276,23 @@ export class ExecHostOptionService extends TypertRemoteService {
     if (failed === undefined) return
     if (signal.aborted) throw signal.reason
     throw unavailableFailure(handle, failed.error)
+  }
+
+  /**
+   * Answer one host-key question an opening connection asked. Accept records the presented keys in the DSH
+   * known_hosts file; reject leaves them untrusted. A later connect with the same recorded key does not ask again.
+   * @param id - question identity from the `connect` stream.
+   * @param accepted - whether the person trusts the presented keys.
+   * @throws RemoteError `execHostOption/confirm-unknown` when no opening connection is waiting for this id.
+   */
+  @Remote
+  answerConfirm(id: string, accepted: boolean): void {
+    const pending = this.confirms.get(id)
+    if (pending === undefined) {
+      throw new RemoteError('execHostOption/confirm-unknown', 'that host-key question is no longer waiting', { id })
+    }
+    this.confirms.delete(id)
+    pending.resolve(accepted)
   }
 
   /**
@@ -314,6 +366,122 @@ export class ExecHostOptionService extends TypertRemoteService {
       if (signal.aborted) throw signal.reason
       throw new RemoteError('execHostOption/workspace-failed', messageOf(error), { host: handle, cwd: directory }, { cause: error })
     }
+  }
+
+  /**
+   * Read the machines one live Session may use and the machine its tool calls run on now. A Session with no recorded
+   * list may use the local machine alone.
+   * @param sessionId - Session whose Agent is live.
+   * @returns the allowed machines, the current machine, and the local alias.
+   * @throws RemoteError `execHostOption/session-unavailable` when no live Agent owns the Session, or
+   *   `execHostOption/unavailable` when the Host runs no exec-host-policy service.
+   */
+  @Remote
+  sessionAccess(sessionId: string): ExecHostOptionSessionAccess {
+    return this.accessOf(this.live(sessionId))
+  }
+
+  /**
+   * Allow one machine on a live Session. The local machine is named with a null handle. A remote machine is opened
+   * first so its home directory can be recorded when the Session does not already list that host. The current host
+   * stays unchanged. The Session never receives every registered alias unless a person allows each one.
+   * @param sessionId - Session whose Agent is live.
+   * @param handle - execution host handle, or null for the local machine.
+   * @param signal - cancellation while a remote host is opened.
+   * @returns the Session's access after the list is recorded.
+   * @throws RemoteError `execHostOption/session-unavailable` when no live Agent owns the Session,
+   *   `execHostOption/unknown-host` when the handle names no listed host, `execHostOption/unavailable` when a
+   *   required service or the host is unavailable, or `execHostOption/selection-invalid` when the list cannot be
+   *   recorded.
+   */
+  @Remote
+  async allowSessionHost(sessionId: string, handle: string | null, signal: AbortSignal): Promise<ExecHostOptionSessionAccess> {
+    signal.throwIfAborted()
+    const agent = this.live(sessionId)
+    const service = this.policy(sessionId)
+    const allowed = [...service.allowedHosts(agent.session)]
+    if (handle === null) {
+      if (!allowed.some(host => host.kind === 'local')) allowed.push({ kind: 'local' })
+    } else {
+      this.listed(handle)
+      if (!allowed.some(host => host.kind === 'exec-host' && host.id === handle)) {
+        const { execHosts, execHostHandle } = this.listed(handle)
+        let home: string
+        try {
+          home = (await execHosts.capabilities(execHostHandle, { signal })).home
+        } catch (error) {
+          if (signal.aborted) throw signal.reason
+          throw unavailableFailure(handle, error)
+        }
+        allowed.push({ kind: 'exec-host', id: handle, cwd: home })
+      }
+    }
+    try {
+      service.setAllowedHosts(agent.session, allowed)
+    } catch (error) {
+      throw new RemoteError('execHostOption/selection-invalid', messageOf(error), { sessionId }, { cause: error })
+    }
+    return this.accessOf(agent)
+  }
+
+  /**
+   * Remove one machine from a live Session's allowed hosts. The last remaining machine stays. Removing the machine
+   * the Session's calls run on leaves that selection; later calls on it are refused until a listed machine is
+   * selected.
+   * @param sessionId - Session whose Agent is live.
+   * @param handle - execution host handle, or null for the local machine.
+   * @returns the Session's access after the list is recorded.
+   * @throws RemoteError `execHostOption/session-unavailable` when no live Agent owns the Session,
+   *   `execHostOption/unavailable` when the Host runs no exec-host-policy service, or
+   *   `execHostOption/selection-invalid` when the machine is the last remaining one or is not listed.
+   */
+  @Remote
+  async disallowSessionHost(sessionId: string, handle: string | null): Promise<ExecHostOptionSessionAccess> {
+    const agent = this.live(sessionId)
+    const service = this.policy(sessionId)
+    const allowed = service.allowedHosts(agent.session)
+    const next = allowed.filter(host => handle === null ? host.kind !== 'local' : !(host.kind === 'exec-host' && host.id === handle))
+    if (next.length === allowed.length) {
+      throw new RemoteError('execHostOption/selection-invalid', 'that machine is not on this Session\'s allowed hosts', { sessionId })
+    }
+    if (next.length === 0) {
+      throw new RemoteError('execHostOption/selection-invalid', 'a Session needs at least one host for its tool calls', { sessionId })
+    }
+    try {
+      service.setAllowedHosts(agent.session, next)
+    } catch (error) {
+      throw new RemoteError('execHostOption/selection-invalid', messageOf(error), { sessionId }, { cause: error })
+    }
+    return await Promise.resolve(this.accessOf(agent))
+  }
+
+  /**
+   * Run a live Session's following tool calls on one machine it already allows. The call contacts no host.
+   * @param sessionId - Session whose Agent is live.
+   * @param handle - execution host handle, or null for the local machine.
+   * @param signal - cancellation before the selection is recorded.
+   * @returns the Session's access after the selection is recorded.
+   * @throws RemoteError `execHostOption/session-unavailable` when no live Agent owns the Session,
+   *   `execHostOption/unavailable` when the Host runs no exec-host-policy service, or
+   *   `execHostOption/selection-invalid` when the Session's allowed hosts do not hold the machine.
+   */
+  @Remote
+  async selectSessionHost(sessionId: string, handle: string | null, signal: AbortSignal): Promise<ExecHostOptionSessionAccess> {
+    signal.throwIfAborted()
+    const agent = this.live(sessionId)
+    const service = this.policy(sessionId)
+    const target = service.allowedHosts(agent.session).find(host =>
+      handle === null ? host.kind === 'local' : host.kind === 'exec-host' && host.id === handle)
+    if (target === undefined) {
+      throw new RemoteError('execHostOption/selection-invalid', 'that machine is not on this Session\'s allowed hosts', { sessionId })
+    }
+    try {
+      await service.setCurrentHost(agent, target, signal)
+    } catch (error) {
+      if (signal.aborted) throw signal.reason
+      throw new RemoteError('execHostOption/selection-invalid', messageOf(error), { sessionId }, { cause: error })
+    }
+    return this.accessOf(agent)
   }
 
   /**
@@ -424,6 +592,44 @@ export class ExecHostOptionService extends TypertRemoteService {
   private filesOf(execHosts: ExecHostRegistry): ExecHostFiles {
     if (this.files?.registry !== execHosts) this.files = { registry: execHosts, files: new ExecHostFiles(execHosts) }
     return this.files.files
+  }
+
+  /** The live Agent of one Session, or the failure that none is live. */
+  private live(sessionId: string): Agent {
+    if (sessionId === '') {
+      throw new RemoteError('execHostOption/session-unavailable', 'no live Session was named', { sessionId })
+    }
+    const agent = this.host.get('agents')?.get(brandString<SessionId>(sessionId))
+    if (agent === undefined) {
+      throw new RemoteError('execHostOption/session-unavailable', `Session ${JSON.stringify(sessionId)} is not live`, { sessionId })
+    }
+    return agent
+  }
+
+  /** The exec-host-policy service, or the failure that the Host runs none. */
+  private policy(sessionId: string): ExecHostPolicyService {
+    const service = this.host.get('execHostPolicy')
+    if (service === undefined) {
+      throw new RemoteError('execHostOption/unavailable', 'this Host runs no exec-host-policy service', { host: sessionId })
+    }
+    return service
+  }
+
+  /** Project one live Session's allowed and current hosts for the Session panel. */
+  private accessOf(agent: Agent): ExecHostOptionSessionAccess {
+    const service = this.policy(agent.id)
+    return {
+      allowed: service.allowedHosts(agent.session).map(host => this.machineOf(host)),
+      current: this.machineOf(service.currentHost(agent.session)),
+      localAlias: service.localAlias,
+    }
+  }
+
+  /** Name one allowed-host entry for the browser. */
+  private machineOf(host: AllowedHost): ExecHostOptionSessionMachine {
+    if (host.kind === 'local') return { kind: 'local' }
+    const listed = this.hosts().find(entry => entry.handle === host.id)
+    return { kind: 'exec-host', id: host.id, cwd: host.cwd, displayName: listed?.displayName ?? host.id }
   }
 }
 

@@ -106,6 +106,9 @@ describe('tool-call-model', () => {
   it('derives state across running/ok/error/interrupted', () => {
     expect(toolRowModel('bash', running()).state).toBe('running')
     expect(toolRowModel('bash', result()).state).toBe('ok')
+    expect(toolRowModel('bash', result({ meta: { host: { id: 'build', cwd: '/srv' } } })).host).toBe('build')
+    expect(toolRowModel('bash', running(), undefined, undefined, undefined, 'build').host).toBe('build')
+    expect(toolRowModel('bash', result({ meta: { host: { id: 'build' } } }), undefined, undefined, undefined, 'local').host).toBe('build')
     expect(toolRowModel('bash', result({ isError: true })).state).toBe('error')
     expect(toolRowModel('bash', result({ isError: true, error: { name: 'E', code: 'interrupted' } })).state).toBe('stopped')
   })

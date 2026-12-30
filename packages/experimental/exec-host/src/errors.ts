@@ -20,6 +20,7 @@ export { SANDBOX_DENIED, SANDBOX_UNAVAILABLE }
  * - `EXEC_HOST_INVALID_RESULT`: the remote function's result failed the run's result validation.
  * - `EXEC_HOST_DISPOSED`: the service was disposed.
  * - `EXEC_HOST_COPY_FAILED`: a file copy was refused, failed, or ended without confirmation; its destination is not usable.
+ * - `EXEC_HOST_UNREACHABLE` also covers a host that cannot open a terminal.
  * - `EXEC_HOST_PROTOCOL_UNSUPPORTED`: the two ends cannot work together — different protocol majors, or a daemon that
  *   lacks a capability this host requires; nothing ran.
  * - `EXEC_HOST_DAEMON_UPGRADE_REQUIRED`: a transport found a daemon file that only a person can reconcile; it reports

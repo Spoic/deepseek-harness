@@ -81,7 +81,7 @@ kind: "package-reference"
 <a id="remote-background-commands"></a>
 ### 远程后台命令
 
-组合了任务注册表时，远程调用传入 `run_in_background: true` 会注册一个任务并立即返回 `started background job <jobId>`；结果值的 `cwd` 是拼接到目标目录上的 `workdir`。没有注册表时，调用与本地调用一样以 `background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs` 失败。任务在发起调用所指向的执行主机与目录中运行，因此之后切换主机（例如用 `change_host`）不会移动它。与本地后台任务一样，它没有超时。
+组合了任务注册表时，远程调用传入 `run_in_background: true` 会注册一个任务并立即返回 `started background job <jobId>`；结果值的 `cwd` 是拼接到目标目录上的 `workdir`。没有注册表时，调用与本地调用一样以 `background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs` 失败。任务在发起调用所指向的执行主机与目录中运行，因此之后切换主机（例如用 `change_host`）不会移动它。任务标签是主机 id、冒号和命令，因此任务列表会写出机器。与本地后台任务一样，它没有超时。
 
 命令退出前任务没有输出：在此之前 `job_output` 报告 `[status: running]`，之后报告 stdout 与 stderr 的尾部以及 `exit code: <N>`；某条流超过 `maxOutputBytes` 或执行主机保留的尾部时还带有输出被丢弃的通知。命令在那边被信号结束时，任务以 `killed` 结束，详情为 `signal: <signal>`。前台调用会作为错误报告的失败——`workdir` 不存在、Windows 执行主机、执行主机不可达、目标无法约束该命令——会让任务以 `failed` 结束，消息相同。
 

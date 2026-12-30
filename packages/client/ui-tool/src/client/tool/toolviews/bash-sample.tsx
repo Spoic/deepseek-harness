@@ -16,6 +16,7 @@ import {
   terminalFailed,
   terminalExitLabel,
 } from '../models/terminal-card-model.ts'
+import { projectedHostId } from '../models/recorded-path.ts'
 import { formatToolBody, toolRowModel, type ToolRowState } from '../models/tool-call-model.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { ExitCodeBadge } from '../components/ExitCodeBadge.tsx'
@@ -42,8 +43,11 @@ function stateStatus(state: ToolRowState, t: BashRowProps['t']): string | null {
  * @param props - tool call, Session sources, locale, and inspection callback.
  * @returns the Bash output row.
  */
-export const BashRow = memo(function BashRow({ toolName, block, sessionId, useSessions, inspect, useDisclosure, t }: BashRowProps) {
-  const model = useMemo(() => toolRowModel(toolName, block), [toolName, block])
+export const BashRow = memo(function BashRow({
+  toolName, block, sessionId, useSessions, useProjection, inspect, useDisclosure, t,
+}: BashRowProps) {
+  const currentHost = projectedHostId(useProjection)
+  const model = useMemo(() => toolRowModel(toolName, block, undefined, undefined, undefined, currentHost), [toolName, block, currentHost])
   // An omitted shell workdir is the session workspace; relative values resolve
   // against it before reaching the terminal primitive.
   const cwd = useSessions(list => list.byId[sessionId]?.cwd)
@@ -70,7 +74,7 @@ export const BashRow = memo(function BashRow({ toolName, block, sessionId, useSe
       : null,
     [genericBody, model.bodyRaw, model.variant, open],
   )
-  const normalSummary = terminal?.description ?? model.summary
+  const normalSummary = [terminal?.description ?? model.summary, model.host].filter(Boolean).join(' · ')
   const exitLabel = terminalExitLabel(terminalModel, t)
   const settlementLine = exitLabel !== null ? null : state === 'error'
     ? model.errorSummary ?? normalSummary

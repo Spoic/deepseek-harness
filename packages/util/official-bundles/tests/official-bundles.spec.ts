@@ -27,6 +27,19 @@ describe('Official catalogs', () => {
   })
 })
 
+describe('Optional Execution Host bundle', () => {
+  it('ships disabled by default and appears in More with the Experimental badge', () => {
+    const host = '@deepseek-ai/dsh-client-ui-exec-host'
+    expect(OPTIONAL_BUNDLES).toContain(host)
+    expect(MORE_BUNDLES).toContain(host)
+    expect(EXPERIMENTAL_BUNDLES.has(host)).toBe(true)
+    expect(HIDDEN_BUNDLES.has(host)).toBe(false)
+    for (const template of Object.values(PROFILE_TEMPLATES)) {
+      expect(template.bundles).not.toContain(host)
+    }
+  })
+})
+
 describe('Optional Office bundle', () => {
   it('ships disabled by default and appears in More with the Experimental badge', () => {
     const office = '@deepseek-ai/dsh-office-frame-forwarding-bundle'

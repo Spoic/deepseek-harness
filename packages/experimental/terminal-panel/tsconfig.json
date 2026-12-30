@@ -24,6 +24,12 @@
       "path": "../../api/terminal-controller/tsconfig.host.json"
     },
     {
+      "path": "../exec-host"
+    },
+    {
+      "path": "../../session/working-directory"
+    },
+    {
       "path": "../../core/system-prompt"
     },
     {

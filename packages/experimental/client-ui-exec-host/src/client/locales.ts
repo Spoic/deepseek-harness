@@ -17,7 +17,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 export const zh = {
   label: '本机',
   tipLocal: '工具调用在本机运行',
-  tipHost: '工具调用在 {host} 的 {cwd} 运行。此窗口的文件树、终端和差异显示本机上的一个空文件夹',
+  tipHost: '工具调用在 {host} 的 {cwd} 运行。此窗口的文件树和差异显示本机上的一个空文件夹',
   tipStale: '工具调用在 {handle} 的 {cwd} 运行。该机器已不可用',
   markLabel: '在 {host} 上运行',
   unreachable: '无法连接 {host}。请确认它正在运行且可访问',
@@ -58,6 +58,15 @@ export const zh = {
   workspaceFailed: '无法将 {host} 上的 {path} 添加为工作区。请确认该机器仍可用，然后重试',
   workspaceLocalFailed: '无法在本机为 {host} 上的 {path} 创建工作区文件夹。请确认应用可以写入其数据文件夹，然后重试',
   browserMissing: '此页面没有文件夹浏览器，无法在这里选择文件夹',
+  allowTitle: '允许的机器',
+  allowHint: '代理可以在你允许的机器之间切换',
+  allowSelect: '在 {host} 上运行',
+  allowFailed: '无法更新允许的机器。请重试',
+  allowLast: '会话至少需要一台机器',
+  confirmTitle: '信任 {host} 的 SSH 主机密钥？',
+  confirmHint: '请与该主机上 `ssh-keygen -lf` 显示的指纹核对。接受后只会写入本应用的 known_hosts，不会改你自己的 ~/.ssh/known_hosts。',
+  confirmAccept: '接受',
+  confirmReject: '拒绝',
 }
 
 /** Every key this plugin translates. */
@@ -67,7 +76,7 @@ export type ExecHostLocaleKey = keyof typeof zh
 export const en: Record<ExecHostLocaleKey, string> = {
   label: 'This machine',
   tipLocal: 'Tool calls run on this machine',
-  tipHost: 'Tool calls run on {host} in {cwd}. The file tree, terminals, and diffs of this window show an empty folder on this machine.',
+  tipHost: 'Tool calls run on {host} in {cwd}. The file tree and diffs of this window show an empty folder on this machine.',
   tipStale: 'Tool calls run on {handle} in {cwd}. That machine is no longer available.',
   markLabel: 'Runs on {host}',
   unreachable: 'Couldn’t reach {host}. Check that it is running and reachable.',
@@ -108,13 +117,22 @@ export const en: Record<ExecHostLocaleKey, string> = {
   workspaceFailed: 'Couldn’t add {path} on {host} as a workspace. Check that the machine is still available and try again.',
   workspaceLocalFailed: 'Couldn’t create the workspace’s folder on this machine for {path} on {host}. Check that the app can write to its data folder and try again.',
   browserMissing: 'This page has no folder browser, so a folder can’t be chosen here.',
+  allowTitle: 'Allowed machines',
+  allowHint: 'The agent can switch among the machines you allow.',
+  allowSelect: 'Run on {host}',
+  allowFailed: 'Couldn’t update the allowed machines. Try again.',
+  allowLast: 'A Session needs at least one machine.',
+  confirmTitle: 'Trust the SSH host key of {host}?',
+  confirmHint: 'Compare these fingerprints with `ssh-keygen -lf` on the host. Accepting records them only in this app’s known_hosts, not in your ~/.ssh/known_hosts.',
+  confirmAccept: 'Accept',
+  confirmReject: 'Reject',
 }
 
 /** Japanese dictionary. */
 export const ja: Record<ExecHostLocaleKey, string> = {
   label: 'このマシン',
   tipLocal: 'ツール呼び出しはこのマシンで実行されます',
-  tipHost: 'ツール呼び出しは {host} の {cwd} で実行されます。このウィンドウのファイルツリー、ターミナル、差分は、このマシン上の空のフォルダーを表示します。',
+  tipHost: 'ツール呼び出しは {host} の {cwd} で実行されます。このウィンドウのファイルツリーと差分は、このマシン上の空のフォルダーを表示します。',
   tipStale: 'ツール呼び出しは {handle} の {cwd} で実行されます。そのマシンは利用できなくなっています。',
   markLabel: '{host} で実行',
   unreachable: '{host} に接続できませんでした。実行中で到達可能か確認してください。',
@@ -155,13 +173,22 @@ export const ja: Record<ExecHostLocaleKey, string> = {
   workspaceFailed: '{host} の {path} をワークスペースとして追加できませんでした。マシンが引き続き利用可能であることを確認して、もう一度お試しください。',
   workspaceLocalFailed: '{host} の {path} 用のワークスペースフォルダーをこのマシンに作成できませんでした。アプリがデータフォルダーに書き込めることを確認して、もう一度お試しください。',
   browserMissing: 'このページにはフォルダーブラウザーがないため、ここではフォルダーを選択できません。',
+  allowTitle: '許可するマシン',
+  allowHint: 'エージェントは、許可したマシンの間で切り替えられます。',
+  allowSelect: '{host} で実行',
+  allowFailed: '許可するマシンを更新できませんでした。もう一度お試しください。',
+  allowLast: 'セッションには少なくとも 1 台のマシンが必要です。',
+  confirmTitle: '{host} の SSH ホスト鍵を信頼しますか？',
+  confirmHint: 'ホスト上の `ssh-keygen -lf` の指紋と照合してください。受け入れると、このアプリの known_hosts にだけ記録され、自分の ~/.ssh/known_hosts は変更しません。',
+  confirmAccept: '受け入れる',
+  confirmReject: '拒否',
 }
 
 /** Spanish dictionary. */
 export const es: Record<ExecHostLocaleKey, string> = {
   label: 'Esta máquina',
   tipLocal: 'Las llamadas a herramientas se ejecutan en esta máquina',
-  tipHost: 'Las llamadas a herramientas se ejecutan en {host}, en {cwd}. El árbol de archivos, las terminales y los diffs de esta ventana muestran una carpeta vacía de esta máquina.',
+  tipHost: 'Las llamadas a herramientas se ejecutan en {host}, en {cwd}. El árbol de archivos y los diffs de esta ventana muestran una carpeta vacía de esta máquina.',
   tipStale: 'Las llamadas a herramientas se ejecutan en {handle}, en {cwd}. Esa máquina ya no está disponible.',
   markLabel: 'Se ejecuta en {host}',
   unreachable: 'No se pudo conectar con {host}. Comprueba que esté en ejecución y sea accesible.',
@@ -202,13 +229,22 @@ export const es: Record<ExecHostLocaleKey, string> = {
   workspaceFailed: 'No se pudo agregar {path} en {host} como espacio de trabajo. Comprueba que la máquina siga disponible e inténtalo de nuevo.',
   workspaceLocalFailed: 'No se pudo crear en esta máquina la carpeta del espacio de trabajo para {path} en {host}. Comprueba que la aplicación pueda escribir en su carpeta de datos e inténtalo de nuevo.',
   browserMissing: 'Esta página no tiene explorador de carpetas, así que aquí no se puede elegir una carpeta.',
+  allowTitle: 'Máquinas permitidas',
+  allowHint: 'El agente puede cambiar entre las máquinas que permitas.',
+  allowSelect: 'Ejecutar en {host}',
+  allowFailed: 'No se pudieron actualizar las máquinas permitidas. Inténtalo de nuevo.',
+  allowLast: 'Una sesión necesita al menos una máquina.',
+  confirmTitle: '¿Confiar en la clave de host SSH de {host}?',
+  confirmHint: 'Compare estas huellas con `ssh-keygen -lf` en el host. Aceptarlas las guarda solo en el known_hosts de esta aplicación, no en su ~/.ssh/known_hosts.',
+  confirmAccept: 'Aceptar',
+  confirmReject: 'Rechazar',
 }
 
 /** French dictionary. */
 export const fr: Record<ExecHostLocaleKey, string> = {
   label: 'Cette machine',
   tipLocal: 'Les appels d’outils s’exécutent sur cette machine',
-  tipHost: 'Les appels d’outils s’exécutent sur {host}, dans {cwd}. L’arborescence, les terminaux et les diffs de cette fenêtre affichent un dossier vide de cette machine.',
+  tipHost: 'Les appels d’outils s’exécutent sur {host}, dans {cwd}. L’arborescence et les diffs de cette fenêtre affichent un dossier vide de cette machine.',
   tipStale: 'Les appels d’outils s’exécutent sur {handle}, dans {cwd}. La machine n’est plus disponible.',
   markLabel: 'S’exécute sur {host}',
   unreachable: 'Impossible de joindre {host}. Vérifiez qu’il est démarré et accessible.',
@@ -249,13 +285,22 @@ export const fr: Record<ExecHostLocaleKey, string> = {
   workspaceFailed: 'Impossible d’ajouter {path} sur {host} comme espace de travail. Vérifiez que la machine est toujours disponible, puis réessayez.',
   workspaceLocalFailed: 'Impossible de créer sur cette machine le dossier de l’espace de travail pour {path} sur {host}. Vérifiez que l’application peut écrire dans son dossier de données, puis réessayez.',
   browserMissing: 'Cette page n’a pas d’explorateur de dossiers, il n’est donc pas possible de choisir un dossier ici.',
+  allowTitle: 'Machines autorisées',
+  allowHint: 'L’agent peut passer d’une machine autorisée à une autre.',
+  allowSelect: 'Exécuter sur {host}',
+  allowFailed: 'Impossible de mettre à jour les machines autorisées. Réessayez.',
+  allowLast: 'Une session a besoin d’au moins une machine.',
+  confirmTitle: 'Faire confiance à la clé d’hôte SSH de {host} ?',
+  confirmHint: 'Comparez ces empreintes avec `ssh-keygen -lf` sur l’hôte. Les accepter les enregistre uniquement dans le known_hosts de cette application, pas dans votre ~/.ssh/known_hosts.',
+  confirmAccept: 'Accepter',
+  confirmReject: 'Refuser',
 }
 
 /** German dictionary. */
 export const de: Record<ExecHostLocaleKey, string> = {
   label: 'Dieser Rechner',
   tipLocal: 'Werkzeugaufrufe laufen auf diesem Rechner',
-  tipHost: 'Werkzeugaufrufe laufen auf {host} in {cwd}. Dateibaum, Terminals und Diffs dieses Fensters zeigen einen leeren Ordner auf diesem Rechner.',
+  tipHost: 'Werkzeugaufrufe laufen auf {host} in {cwd}. Dateibaum und Diffs dieses Fensters zeigen einen leeren Ordner auf diesem Rechner.',
   tipStale: 'Werkzeugaufrufe laufen auf {handle} in {cwd}. Der Rechner ist nicht mehr verfügbar.',
   markLabel: 'Läuft auf {host}',
   unreachable: '{host} war nicht erreichbar. Prüfe, ob er läuft und erreichbar ist.',
@@ -296,13 +341,22 @@ export const de: Record<ExecHostLocaleKey, string> = {
   workspaceFailed: '{path} auf {host} konnte nicht als Arbeitsbereich hinzugefügt werden. Prüfe, ob der Rechner noch verfügbar ist, und versuche es erneut.',
   workspaceLocalFailed: 'Der Ordner des Arbeitsbereichs für {path} auf {host} konnte auf diesem Rechner nicht erstellt werden. Prüfe, ob die App in ihren Datenordner schreiben kann, und versuche es erneut.',
   browserMissing: 'Diese Seite hat keinen Ordnerbrowser, daher kann hier kein Ordner ausgewählt werden.',
+  allowTitle: 'Erlaubte Rechner',
+  allowHint: 'Der Agent kann zwischen den Rechnern wechseln, die du erlaubst.',
+  allowSelect: 'Auf {host} ausführen',
+  allowFailed: 'Die erlaubten Rechner konnten nicht aktualisiert werden. Versuche es erneut.',
+  allowLast: 'Eine Sitzung braucht mindestens einen Rechner.',
+  confirmTitle: 'Dem SSH-Hostschlüssel von {host} vertrauen?',
+  confirmHint: 'Vergleichen Sie diese Fingerabdrücke mit `ssh-keygen -lf` auf dem Host. Annehmen speichert sie nur in der known_hosts-Datei dieser App, nicht in Ihrer ~/.ssh/known_hosts.',
+  confirmAccept: 'Annehmen',
+  confirmReject: 'Ablehnen',
 }
 
 /** Russian dictionary. */
 export const ru: Record<ExecHostLocaleKey, string> = {
   label: 'Этот компьютер',
   tipLocal: 'Вызовы инструментов выполняются на этом компьютере',
-  tipHost: 'Вызовы инструментов выполняются на {host} в {cwd}. Дерево файлов, терминалы и изменения в этом окне показывают пустую папку на этом компьютере.',
+  tipHost: 'Вызовы инструментов выполняются на {host} в {cwd}. Дерево файлов и изменения в этом окне показывают пустую папку на этом компьютере.',
   tipStale: 'Вызовы инструментов выполняются на {handle} в {cwd}. Компьютер больше недоступен.',
   markLabel: 'Выполняется на {host}',
   unreachable: 'Не удалось подключиться к {host}. Проверьте, что он запущен и доступен.',
@@ -343,13 +397,22 @@ export const ru: Record<ExecHostLocaleKey, string> = {
   workspaceFailed: 'Не удалось добавить {path} на {host} как рабочее пространство. Проверьте, что компьютер по-прежнему доступен, и повторите попытку.',
   workspaceLocalFailed: 'Не удалось создать на этом компьютере папку рабочего пространства для {path} на {host}. Проверьте, что приложение может записывать в свою папку данных, и повторите попытку.',
   browserMissing: 'На этой странице нет обозревателя папок, поэтому выбрать папку здесь нельзя.',
+  allowTitle: 'Разрешённые компьютеры',
+  allowHint: 'Агент может переключаться между компьютерами, которые вы разрешите.',
+  allowSelect: 'Выполнять на {host}',
+  allowFailed: 'Не удалось обновить разрешённые компьютеры. Повторите попытку.',
+  allowLast: 'Сеансу нужен хотя бы один компьютер.',
+  confirmTitle: 'Доверять SSH-ключу узла {host}?',
+  confirmHint: 'Сверьте эти отпечатки с выводом `ssh-keygen -lf` на узле. Принятие записывает их только в known_hosts этого приложения, а не в ваш ~/.ssh/known_hosts.',
+  confirmAccept: 'Принять',
+  confirmReject: 'Отклонить',
 }
 
 /** Portuguese dictionary. */
 export const pt: Record<ExecHostLocaleKey, string> = {
   label: 'Esta máquina',
   tipLocal: 'As chamadas de ferramentas são executadas nesta máquina',
-  tipHost: 'As chamadas de ferramentas são executadas em {host}, em {cwd}. A árvore de arquivos, os terminais e os diffs desta janela mostram uma pasta vazia nesta máquina.',
+  tipHost: 'As chamadas de ferramentas são executadas em {host}, em {cwd}. A árvore de arquivos e os diffs desta janela mostram uma pasta vazia nesta máquina.',
   tipStale: 'As chamadas de ferramentas são executadas em {handle}, em {cwd}. Essa máquina não está mais disponível.',
   markLabel: 'Em execução em {host}',
   unreachable: 'Não foi possível alcançar {host}. Verifique se está em execução e acessível.',
@@ -390,4 +453,13 @@ export const pt: Record<ExecHostLocaleKey, string> = {
   workspaceFailed: 'Não foi possível adicionar {path} em {host} como espaço de trabalho. Verifique se a máquina ainda está disponível e tente novamente.',
   workspaceLocalFailed: 'Não foi possível criar nesta máquina a pasta do espaço de trabalho para {path} em {host}. Verifique se o aplicativo pode gravar na pasta de dados dele e tente novamente.',
   browserMissing: 'Esta página não tem navegador de pastas, por isso não é possível escolher uma pasta aqui.',
+  allowTitle: 'Máquinas permitidas',
+  allowHint: 'O agente pode alternar entre as máquinas que você permitir.',
+  allowSelect: 'Executar em {host}',
+  allowFailed: 'Não foi possível atualizar as máquinas permitidas. Tente novamente.',
+  allowLast: 'Uma sessão precisa de pelo menos uma máquina.',
+  confirmTitle: 'Confiar na chave de host SSH de {host}?',
+  confirmHint: 'Compare estas impressões digitais com `ssh-keygen -lf` no host. Aceitar grava-as apenas no known_hosts deste aplicativo, não no seu ~/.ssh/known_hosts.',
+  confirmAccept: 'Aceitar',
+  confirmReject: 'Recusar',
 }

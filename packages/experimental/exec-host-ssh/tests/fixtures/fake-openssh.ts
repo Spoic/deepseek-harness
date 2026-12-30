@@ -83,9 +83,9 @@ switch (tool) {
     if (!entries.some(fields => fields[1] === state.keyType && fields[2] === state.keyBase64)) {
       fail('@@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@', 255)
     }
-    const command = args[index + 2]!
+    const command = args[index + 2]
     if (state.windows) {
-      if (command.startsWith('powershell.exe ')) {
+      if (command !== undefined && command.startsWith('powershell.exe ')) {
         process.stdout.write('x64\n')
         break
       }
@@ -95,7 +95,9 @@ switch (tool) {
     const env = {
       ...process.env, ...(state.home === undefined ? {} : { HOME: state.home }), PATH: state.path ?? destinationPath(`${statePath}.bin`),
     }
-    const child = spawn('/bin/sh', ['-c', command], { stdio: 'inherit', env })
+    const child = command === undefined
+      ? spawn('/bin/sh', ['-l'], { stdio: 'inherit', env })
+      : spawn('/bin/sh', ['-c', command], { stdio: 'inherit', env })
     child.on('exit', (code) => { process.exit(code ?? 1) })
     break
   }

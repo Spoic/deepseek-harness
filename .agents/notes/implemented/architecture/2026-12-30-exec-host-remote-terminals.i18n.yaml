@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-30-exec-host-remote-terminals.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-30-exec-host-remote-terminals.md
+/agent-note-remote-terminals-on-an-execution-host:
+  en: a156053bf5fdcb3f
+  zh: 4e43d032349d0eff
+/agent-note-remote-terminals-on-an-execution-host/problem:
+  en: 67bcafff004ad3cb
+  zh: 2b9c74e4dc3eb443
+/agent-note-remote-terminals-on-an-execution-host/decision:
+  en: 2653560eda8e6210
+  zh: c9c358d5caf40724
+/agent-note-remote-terminals-on-an-execution-host/alternatives-considered:
+  en: 8753be074eeedca3
+  zh: 543d0115b9bfcceb
+/agent-note-remote-terminals-on-an-execution-host/consequences:
+  en: 09c141222f740ccd
+  zh: 87656878b4863121

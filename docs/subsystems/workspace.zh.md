@@ -462,6 +462,14 @@ Typed Remote control of transient Session-owned terminal processes.
 @Remote async create(agent: Agent, request: TerminalCreateRequest, signal: AbortSignal): Promise<WebTerminalInfo>
 
 /**
+ * Take over terminal allocation for Sessions whose shells do not run on this machine. One hook is active at a time;
+ * a later registration replaces the earlier one. The disposer restores the previous hook.
+ * @param launch - returns a handle for a remote Session, or undefined to keep the local spawn.
+ * @returns a disposer that removes this registration.
+ */
+registerLaunch(launch: TerminalRemoteLaunch): () => void
+
+/**
  * Open a terminal for the Session's Agent under a caller-resolved sandbox policy; it appears in every
  * window that watches the Session, passes to the person on the person's first typed input and returns
  * to the Agent when the person hands it back.
