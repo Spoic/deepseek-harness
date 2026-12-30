@@ -9,7 +9,7 @@ import type { ToolArgs, ToolCallBlock, ToolResultNode } from '@deepseek-ai/dsh-c
 import type { LocaleKeysOf, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { parsePatch, PatchParseError, type PatchOperation } from '@deepseek-ai/dsh-fs-patch'
 import { abbreviateHomePath, isAbsoluteWorkspacePath, relativizeToCwd } from '@deepseek-ai/dsh-util-workspace-path'
-import { recordedAbsolutePath } from './recorded-path.ts'
+import { recordedAbsolutePath, recordedHost } from './recorded-path.ts'
 
 export type { ToolCallBlock } from '@deepseek-ai/dsh-client-ui-chat/client'
 
@@ -189,6 +189,11 @@ export interface ToolRowModel {
   errorSummary: string | null
   /** Structured Auto-review denial identity; null for every ordinary result. */
   autoReviewDenial: AutoReviewDenial | null
+  /**
+   * Execution host the call ran on. A settled result uses the recorded `meta.host`;
+   * a running call uses the Session's current host when the caller supplies it.
+   */
+  host: string | undefined
   state: ToolRowState
 }
 
@@ -389,11 +394,13 @@ export function formatToolBody(variant: ToolRowVariant, argsRaw: string): string
  * @param cwd - session workspace root; workspace-rooted path summaries display relative to it.
  * @param home - host account home; a leftover POSIX home path displays as `~`.
  * @param formatImage - Optional image formatter; omission preserves image JSON.
+ * @param currentHost - Session execution host used only while the call is still running.
  * @returns the row model.
  */
 export function toolRowModel(
   toolName: string, block: ToolCallBlock, cwd?: string, home?: string,
   formatImage?: (image: unknown) => string | undefined,
+  currentHost?: string,
 ): ToolRowModel {
   const variant = classifyTool(toolName)
   const titleKey = toolTitleKey(toolName)
@@ -441,6 +448,7 @@ export function toolRowModel(
     output,
     errorSummary,
     autoReviewDenial: deriveAutoReviewDenial(block),
+    host: done ? recordedHost(block.meta)?.id : currentHost,
     state,
   }
 }

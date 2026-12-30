@@ -29,7 +29,7 @@ function translator(dictionary: Record<ExecHostLocaleKey, string>): ExecHostMark
 
 const HOSTS: readonly ExecHostOptionHost[] = [{ handle: 'build', displayName: 'Build machine' }]
 const ON_BUILD = { id: 'build', cwd: '/home/dev/projects/acme-api' }
-const TIP = `Tool calls run on Build machine in ${ON_BUILD.cwd}. The file tree, terminals, and diffs of this window show an empty folder on this machine.`
+const TIP = `Tool calls run on Build machine in ${ON_BUILD.cwd}. The file tree and diffs of this window show an empty folder on this machine.`
 
 type Selection = { readonly id: string; readonly cwd: string } | null | undefined
 

@@ -25,7 +25,7 @@ A Session carries the list of machines its tool calls may run on, and [exec-host
 
 ## Deferred
 
-The list limits tool calls, not Host plugins. A Host plugin reaches every registered host through `ctx.execHosts`, and the plugins that read project instructions and skills follow the host a Session's log selects without consulting the list. Its length does decide model context: the plugins that build it read `canSwitchHosts` to choose whether a selected execution host is the Agent's only machine. No shipped surface records more than one machine for a Session.
+The list limits tool calls, not Host plugins. A Host plugin reaches every registered host through `ctx.execHosts`, and the plugins that read project instructions and skills follow the host a Session's log selects without consulting the list. Its length does decide model context: the plugins that build it read `canSwitchHosts` to choose whether a selected execution host is the Agent's only machine. The Execution Host bundle starts a remote-workspace Session with that workspace's host alone, and the Session panel can then record further listed machines when a person allows them.
 
 A Session whose tool calls run on an execution host does not support [creation recommendations](../../../../packages/extensions/creation-recommendations/README.md). Their Creator works in a source directory on this machine, and a child that starts on its parent's execution host starts only in its parent's directory, so the Creator's start fails there.
 

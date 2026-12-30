@@ -5622,6 +5622,8 @@ export interface Config {
   maxReadBytes: number
   /** Register `user_terminal_list` and `user_terminal_read`, whose screen text enters the Session log and model requests. */
   readUserTerminals: boolean
+  /** TERM-to-KILL cleanup grace for a terminal opened on an execution host. */
+  disposeGraceMs: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-terminal-panel -->

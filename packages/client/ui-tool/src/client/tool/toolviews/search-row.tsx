@@ -2,6 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
+import { projectedHostId } from '../models/recorded-path.ts'
 import { searchCardModel } from '../models/search-card-model.ts'
 import { toolRowModel } from '../models/tool-call-model.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
@@ -15,8 +16,8 @@ const SEARCH_TITLE_KEYS = {
 } as const
 
 /** Lets users expand grep or glob results and recover capped searches. */
-export function SearchRow({ toolName, block, inspect, useDisclosure, t }: SearchRowProps) {
-  const model = toolRowModel(toolName, block)
+export function SearchRow({ toolName, block, inspect, useDisclosure, useProjection, t }: SearchRowProps) {
+  const model = toolRowModel(toolName, block, undefined, undefined, undefined, projectedHostId(useProjection))
   const search = searchCardModel(block)
   return (
     <ToolRow
@@ -29,6 +30,7 @@ export function SearchRow({ toolName, block, inspect, useDisclosure, t }: Search
         ? SEARCH_TITLE_KEYS.grep
         : toolName === 'glob' ? SEARCH_TITLE_KEYS.glob : model.titleKey)}
       summary={model.summary}
+      summarySuffix={model.host}
       // ToolRow ignores output when a structured card is present; otherwise it
       // preserves the generic fallback for errors and legacy results.
       output={model.output}

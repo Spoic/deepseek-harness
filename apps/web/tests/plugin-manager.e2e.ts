@@ -1348,6 +1348,7 @@ describe('web e2e: plugin manager', () => {
       ['@deepseek-ai/dsh-experimental-inspector-profile', 'false'],
       ['@deepseek-ai/dsh-timeline', 'false'],
       ['@deepseek-ai/dsh-experimental-terminal-bundle', 'false'],
+      ['@deepseek-ai/dsh-client-ui-exec-host', 'false'],
       ['@deepseek-ai/dsh-experimental-cot-translation-bundle', 'false'],
       ['@deepseek-ai/dsh-experimental-session-titles-bundle', 'false'],
       ['@deepseek-ai/dsh-experimental-badge-skill-bundle', 'false'],
@@ -1591,34 +1592,29 @@ describe('web e2e: plugin manager', () => {
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
-  it('lists no row for the Execution Host bundle, disabled or enabled', async () => {
-    onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-manager-exec-host-hidden'))
+  it('lists the Execution Host bundle on More, switched off, with the Experimental badge', async () => {
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-manager-exec-host-listed'))
     const name = '@deepseek-ai/dsh-client-ui-exec-host'
     const enabled = async (): Promise<boolean | undefined> =>
       (await scaffold.ctx.pluginManager.listBundles()).find(bundle => bundle.name === name)?.enabled
     expect(await enabled()).toBe(false)
-    let panel = await openPluginsPanel()
-    await panel.locator('[data-mine-group="experimental"] [data-plugin-package]').first().waitFor()
+    const panel = await openPluginsPanel()
     expect(await panel.locator(`[data-plugin-package="${name}"]`).count()).toBe(0)
-    expect(await panel.getByText('主机', { exact: true }).count()).toBe(0)
-    try {
-      // A deployment enables it in its configuration; the Plugins list still shows no row for it.
-      await scaffold.ctx.pluginManager.setBundleEnabled(name, true)
-      expect(await enabled()).toBe(true)
-      // The bundle's own row loads: its store directory resolves in this Harness home.
-      await expect.poll(() => scaffold.ctx.get('execHostOption') !== undefined, { timeout: 15_000 }).toBe(true)
-      panel = await openPluginsPanel()
-      const experimental = panel.locator('[data-mine-group="experimental"]')
-      await experimental.locator('[data-plugin-package]').first().waitFor()
-      expect(await panel.locator(`[data-plugin-package="${name}"]`).count()).toBe(0)
-      const expand = experimental.locator('button[aria-expanded]')
-      if (await expand.getAttribute('aria-expanded') === 'false') await expand.click()
-      expect(await panel.locator(`[data-plugin-package="${name}"]`).count()).toBe(0)
-      if (await expand.getAttribute('aria-expanded') === 'true') await expand.click()
-    } finally {
-      await scaffold.ctx.pluginManager.setBundleEnabled(name, false)
-    }
-    expect(await enabled()).toBe(false)
+    const experimental = panel.locator('[data-mine-group="experimental"]')
+    const expand = experimental.locator('button[aria-expanded]')
+    if (await expand.getAttribute('aria-expanded') === 'false') await expand.click()
+    const card = panel.locator(`[data-plugin-package="${name}"]`)
+    await card.waitFor()
+    await card.getByRole('button', { name: '主机', exact: true }).click()
+    const detail = panel.locator(`[data-plugin-detail="${name}"]`)
+    await detail.getByText('实验性', { exact: true }).waitFor()
+    await detail.getByRole('switch', { name: '启用 主机', exact: true }).click()
+    await expect.poll(enabled, { timeout: 15_000 }).toBe(true)
+    await expect.poll(() => scaffold.ctx.get('execHostOption') !== undefined, { timeout: 15_000 }).toBe(true)
+    await detail.getByRole('switch', { name: '启用 主机', exact: true }).click()
+    await expect.poll(enabled, { timeout: 15_000 }).toBe(false)
+    await openPluginsPanel()
+    if (await expand.getAttribute('aria-expanded') === 'true') await expand.click()
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 

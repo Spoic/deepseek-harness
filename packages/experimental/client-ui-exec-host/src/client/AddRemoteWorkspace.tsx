@@ -34,6 +34,8 @@ export interface AddRemoteWorkspaceFace {
   readonly listDirectories: (handle: string, path?: string, signal?: AbortSignal) => Promise<RemoteResult<ExecHostOptionListing>>
   /** Create the workspace directory of one directory on an execution host, or find the one created before. */
   readonly createWorkspace: (handle: string, cwd: string) => Promise<RemoteResult<ExecHostOptionWorkspace>>
+  /** Answer one host-key question an opening connection asked. */
+  readonly answerConfirm: (id: string, accepted: boolean) => Promise<RemoteResult<void>>
 }
 
 /** Full props of the action: the header's owner props, the listed hosts, the Remote calls, and copy. */
@@ -149,7 +151,7 @@ export function AddRemoteWorkspace(props: AddRemoteWorkspaceProps): ReactNode {
  * @returns the dialog of the current step.
  */
 function OpenFlow({
-  busy, addWorkspace, useExecHosts, connect, listDirectories, createWorkspace, t, renderFactorySlot, onEnd,
+  busy, addWorkspace, useExecHosts, connect, listDirectories, createWorkspace, answerConfirm, t, renderFactorySlot, onEnd,
 }: AddRemoteWorkspaceProps & { readonly onEnd: () => void }): ReactNode {
   const hosts = useExecHosts(value => value)
   // The one host the flow started with, which it opens without a list.
@@ -175,6 +177,9 @@ function OpenFlow({
   // The folder whose workspace directory could not be created, which that host's dialog opens on next.
   const [failed, setFailed] = useState<{ readonly handle: string; readonly path: string } | undefined>(undefined)
   const [adding, setAdding] = useState(false)
+  const onAnswer = useCallback((id: string, accepted: boolean): void => {
+    void answerConfirm(id, accepted)
+  }, [answerConfirm])
   // A flow that unmounts while the Host still answers asks nothing more: the header has withdrawn the action.
   const mounted = useRef(true)
   useEffect(() => {
@@ -279,7 +284,12 @@ function OpenFlow({
   }
 
   if (connection.opening !== undefined) {
-    return <ExecHostConnectDialog opening={connection.opening} onRetry={connection.retry} onCancel={abandon} t={t} />
+    return (
+      <ExecHostConnectDialog
+        opening={connection.opening} onRetry={connection.retry} onCancel={abandon} t={t}
+        onAnswer={onAnswer}
+      />
+    )
   }
   // An open that has not outlasted the dialog's delay shows nothing new: the list stays, and a flow that skipped
   // the list shows no dialog yet.

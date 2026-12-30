@@ -52,6 +52,23 @@ function namespace(hosts: readonly ExecHostOptionHost[] = [BUILD]) {
       listDirectories: vi.fn(async (_handle: string, path: string | undefined, _signal?: AbortSignal) => ({
         ok: true as const, value: { path: path ?? '/home/build', root: '/', home: '/home/build', crumbs: [], directories: [], truncated: false },
       })),
+      sessionAccess: vi.fn(async () => ({
+        ok: true as const,
+        value: { allowed: [{ kind: 'local' as const }], current: { kind: 'local' as const }, localAlias: 'local' },
+      })),
+      allowSessionHost: vi.fn(async () => ({
+        ok: true as const,
+        value: { allowed: [{ kind: 'local' as const }], current: { kind: 'local' as const }, localAlias: 'local' },
+      })),
+      disallowSessionHost: vi.fn(async () => ({
+        ok: true as const,
+        value: { allowed: [{ kind: 'local' as const }], current: { kind: 'local' as const }, localAlias: 'local' },
+      })),
+      selectSessionHost: vi.fn(async () => ({
+        ok: true as const,
+        value: { allowed: [{ kind: 'local' as const }], current: { kind: 'local' as const }, localAlias: 'local' },
+      })),
+      answerConfirm: vi.fn(async () => ({ ok: true as const, value: undefined })),
     },
   }
 }
@@ -208,8 +225,9 @@ it('contributes the workspace control\'s mark and the Session panel row over the
   // With the list comes the fact that the Host answered, which the mark waits for before it names a host.
   expect(marked?.hooks.execHostsStatus.getSnapshot()).toBe('listed')
   expect(mark?.inject?.(OTHER as never)).toBe(marked)
-  expect(row?.inject?.(SESSION as never)).toBe(marked)
-  expect(row?.inject?.(OTHER as never)).toBe(marked)
+  const rowFace = row?.inject?.(SESSION as never) as { hooks: { execHosts: unknown }; allow: unknown } | undefined
+  expect(rowFace?.hooks.execHosts).toBe(marked?.hooks.execHosts)
+  expect(typeof rowFace?.allow).toBe('function')
 
   expect(remote.mounted).toHaveBeenCalledWith(contribution)
   expect(locale.bind('execHost')('flowTitle')).toBe('Add a folder on another machine')

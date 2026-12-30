@@ -75,3 +75,27 @@ it.each([
   // The running state removes Retry, so the keyboard moves to the button that stays.
   expect(document.activeElement).toBe(screen.getByRole('button', { name: en.cancel }))
 })
+
+it('asks to trust an unknown host key and reports Accept or Reject', () => {
+  const onAnswer = vi.fn()
+  render(
+    <ExecHostConnectDialog
+      opening={{
+        host: { handle: 'build', displayName: HOST }, logs: [],
+        confirm: {
+          kind: 'confirm', id: 'q1', hostname: 'build.example', port: 22,
+          keys: [{ type: 'ED25519', fingerprint: 'SHA256:abc' }],
+          detail: 'Trust the SSH host key of build.example?',
+        },
+      }}
+      onRetry={vi.fn()} onCancel={vi.fn()} onAnswer={onAnswer} t={t}
+    />,
+  )
+  const dialog = screen.getByRole('dialog', { name: fill(en.confirmTitle, { host: HOST }) })
+  expect(dialog.textContent).toContain('ED25519 SHA256:abc')
+  expect(dialog.textContent).toContain('build.example:22')
+  fireEvent.click(screen.getByRole('button', { name: en.confirmAccept }))
+  expect(onAnswer).toHaveBeenCalledWith('q1', true)
+  fireEvent.click(screen.getByRole('button', { name: en.confirmReject }))
+  expect(onAnswer).toHaveBeenCalledWith('q1', false)
+})

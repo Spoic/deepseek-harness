@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.4.0-rc.1/exec-host-host-key-confirm/guide.md
+/:
+  en: 6f103eae02cdbe07
+  zh: 83194a0e386ce5fa
+/unknown-ssh-host-keys-are-confirmed-in-the-host-connect-dialog:
+  en: 8094f1606a369ebd
+  zh: ab798f8d5593a882
+/unknown-ssh-host-keys-are-confirmed-in-the-host-connect-dialog/change:
+  en: ed7c038b87e85813
+  zh: bfcd5a80f2264901
+/unknown-ssh-host-keys-are-confirmed-in-the-host-connect-dialog/migration:
+  en: 7ea06820af54fee4
+  zh: 1aef367749650765

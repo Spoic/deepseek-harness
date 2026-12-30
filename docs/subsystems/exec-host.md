@@ -94,15 +94,26 @@ async copy(handle: ExecHostHandle, request: ExecHostCopyRequest, options: ExecHo
  * directory, and its sandbox capability. Opens or reuses the execution host's connection, so the facts are those of
  * the daemon serving this registration; a daemon that goes idle and restarts reports the facts of its replacement.
  * @param handle - provider-owned execution host identifier.
- * @param options - cancellation while the connection opens, and an optional reporter that receives the open's
+ * @param options - cancellation while the connection opens, an optional reporter that receives the open's
  * progress while this call waits for it: first the stage an open already in flight is in, then every stage and
- * diagnostic line. A call that reconnects after the daemon hung up reports the second open as well, and a reporter
- * that throws is logged without affecting the open.
+ * diagnostic line, and an optional `confirm` callback for a transport trust decision. A call that reconnects after
+ * the daemon hung up reports the second open as well, and a reporter that throws is logged without affecting the open.
  * @returns the daemon's platform, working directory, canonical home directory, and sandbox capability.
  * @throws {ExecHostError} `EXEC_HOST_UNREACHABLE` when the daemon cannot be reached, `EXEC_HOST_DISPOSED`
  * after disposal, and a transport's own `HarnessError`.
  */
-async capabilities( handle: ExecHostHandle, options: { readonly signal: AbortSignal; readonly progress?: ExecHostOpenProgressReporter }, ): Promise<ExecHostCapabilities>
+async capabilities( handle: ExecHostHandle, options: { readonly signal: AbortSignal readonly progress?: ExecHostOpenProgressReporter readonly confirm?: (question: ExecHostConfirmation) => Promise<boolean> }, ): Promise<ExecHostCapabilities>
+
+/**
+ * Open an interactive login shell on one execution host. The PTY stays process-local: it survives a plugin reload
+ * and ends when this registry is disposed or the transport's process ends. This does not open the daemon.
+ * @param handle - provider-owned execution host identifier.
+ * @param spec - directory, dimensions, environment, cancellation and optional trust confirmation.
+ * @returns the live terminal.
+ * @throws {ExecHostError} `EXEC_HOST_UNREACHABLE` when the host is missing or cannot spawn a terminal,
+ * `EXEC_HOST_DISPOSED` after disposal, and a transport's own `HarnessError`.
+ */
+async spawnTerminal(handle: ExecHostHandle, spec: ExecHostTerminalSpawn): Promise<ExecHostTerminalHandle>
 
 /**
  * Define `fn` for execution processes; each run names its execution host. Only its source text and the names of its origin

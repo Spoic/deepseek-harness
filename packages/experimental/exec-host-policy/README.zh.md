@@ -224,7 +224,7 @@ unknown host "<name>"; available hosts: <quoted names>
 
 - **只有支持执行主机的工具能在其他主机上运行**——选中其他主机时，普通工具以 `HOST_UNSUPPORTED` 失败；`'explicit'` 工具 `change_host`，以及 `list_host`、`web_fetch` 和 `todo_write` 这类 `'independent'` 工具，无论在哪个 Session 中都在各自原本的运行位置运行。该错误会给出所选主机，并建议切换回本地主机，模型无法切换主机时也是如此。
 - **`list_host` 和 `change_host` 只对已注册的 Agent 隐藏**——这两个工具为整个作用域注册，对 Session 只能使用一台机器的每个 Agent，由一项限制把它们隐藏。不带 Agent 的工具视图会列出二者；此时 `change_host` 因缺少 Agent 而失败，`list_host` 只给出本机。
-- **随附的入口都不会给 Session 多台机器**——执行主机 bundle 通过 `ctx.execHostPolicy` 为一个工作区的 Session 记录唯一的一台主机，因此它们的模型永远看不到 `change_host`；需要由模型切换的 Host 插件记录更长的列表。
+- **远程工作区的 Session 以一台机器启动**——执行主机 bundle 在 Session 启动时通过 `ctx.execHostPolicy` 记录该工作区的主机。之后会话面板可以允许其他已列出的机器；在列表包含多于一台机器之前，模型看不到 `change_host`。
 - **列表限制的是工具调用，而不是 Host 插件**——Host 进程中的插件通过 `ctx.execHosts` 到达每一台已注册的执行主机，并从 Session 日志所选的主机读取项目指令和 skill。如上文所述，列表的长度会改变模型上下文，但构建上下文的插件不必查阅列表。
 - **没有列表记录的日志只允许本机**——列表是实验包的 `plugin:` 记录，格式迁移以尽力而为的方式保留这类记录，读取方也可能跳过它。这样的 Session（包括原先被限制在某台执行主机上的 Session）可以使用本机，而不能使用任何执行主机，直到 Host 插件再次记录它的列表。
 - **列表不经检查就被记录**——它可以指向未注册的主机或不存在的目录，在那里的调用会在运行时失败。执行主机的 `id` 为空时会被拒绝，因为 `workspace-root/change` 携带它。列表去掉 Session 的调用所在的机器时，选择仍留在那台机器上，调用会被拒绝，直到 `setCurrentHost` 或 `change_host` 选择列表中的一台机器。

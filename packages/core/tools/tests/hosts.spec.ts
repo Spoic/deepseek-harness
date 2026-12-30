@@ -106,6 +106,7 @@ describe('tool hosts', () => {
     expect((await call(ctx, 'bound')).isError).toBe(false)
     expect(bound.seen).toEqual([remote])
     expect(prepared.map(exec => exec.host)).toEqual([remote])
+    expect((await call(ctx, 'bound')).meta).toEqual({ host: remote })
   })
 
   it('refuses a tool without host support on a non-local host before policy', async () => {

@@ -521,7 +521,9 @@ const TOOL_PACKAGES: ToolPackage[] = [
     writes: ['tool/call', 'tool/result'],
     async mount(ctx) {
       // Schema harvest never opens or reads a terminal.
-      ctx.provide('terminalController', {} as Context['terminalController'])
+      ctx.provide('terminalController', Object.assign({} as Context['terminalController'], {
+        registerLaunch: () => () => {},
+      }))
       await ctx.plugin(SandboxPolicy)
       await ctx.plugin(TerminalSessionService)
       await ctx.plugin(TerminalPanel, TerminalPanel.Config({}))

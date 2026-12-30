@@ -45,14 +45,47 @@ export interface ExecHostOptionWorkspace {
   readonly path: string
 }
 
+/** One machine a Session may run tool calls on, as the Session panel lists it. */
+export type ExecHostOptionSessionMachine =
+  | { readonly kind: 'local' }
+  | { readonly kind: 'exec-host'; readonly id: string; readonly cwd: string; readonly displayName: string }
+
+/** The machines one live Session may use, and the one its tool calls run on now. */
+export interface ExecHostOptionSessionAccess {
+  /** Machines the Session may use, in the order `ctx.execHostPolicy` recorded. */
+  readonly allowed: readonly ExecHostOptionSessionMachine[]
+  /** Machine the Session's tool calls run on now. */
+  readonly current: ExecHostOptionSessionMachine
+  /** Name the model uses for the local machine. */
+  readonly localAlias: string
+}
+
 /** A stage an opening connection enters, as the execution-host registry names it. */
 export type ExecHostOptionConnectStage = 'connect' | 'platform' | 'node' | 'daemon' | 'ripgrep' | 'start'
 
-/** One progress item of an opening connection: a stage it entered, or one line of its diagnostic log. */
+/** One host key a server presented, as the connect dialog shows it. */
+export interface ExecHostOptionHostKey {
+  /** Key type, such as `ED25519`. */
+  readonly type: string
+  /** `SHA256:` fingerprint. */
+  readonly fingerprint: string
+}
+
+/** One progress item of an opening connection: a stage it entered, one line of its diagnostic log, or a host-key question. */
 export type ExecHostOptionConnectProgress =
   | { readonly kind: 'stage'; readonly stage: ExecHostOptionConnectStage }
   /** A warning or error line starts with its level. */
   | { readonly kind: 'log'; readonly line: string }
+  | {
+    readonly kind: 'confirm'
+    /** Identity the browser passes back to {@link ExecHostOptionConnectProgress} answers. */
+    readonly id: string
+    readonly hostname: string
+    readonly port: number
+    readonly keys: readonly ExecHostOptionHostKey[]
+    /** English facts naming the host and every fingerprint. */
+    readonly detail: string
+  }
 
 /** Setup and connection failures for which the browser can offer specific recovery instructions. */
 export type ExecHostOptionUnavailableReason = 'unreachable' | 'nodeNotFound' | 'nodeUnsupported' | 'nodeBootstrapFailed' | 'sshDependencyMissing'
@@ -74,5 +107,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'execHostOption/unavailable': { readonly host: string; readonly reason?: ExecHostOptionUnavailableReason }
     /** The Host could not create the local directory that stands for `cwd` on the execution host `host`. */
     'execHostOption/workspace-failed': { readonly host: string; readonly cwd: string }
+    /** No live Agent owns the Session `sessionId`. */
+    'execHostOption/session-unavailable': { readonly sessionId: string }
+    /** The Session cannot take the requested allow-list or host selection. */
+    'execHostOption/selection-invalid': { readonly sessionId: string }
+    /** No opening connection is waiting for this host-key answer. */
+    'execHostOption/confirm-unknown': { readonly id: string }
   }
 }

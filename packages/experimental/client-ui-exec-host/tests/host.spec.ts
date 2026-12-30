@@ -41,6 +41,19 @@ afterEach(async () => {
 const NO_STORE = join(tmpdir(), 'dsh-client-ui-exec-host-no-store')
 
 /**
+ * Read the confirm id from one connect-stream item.
+ * @param value - the item the stream yielded.
+ * @returns the question id the browser passes back to `answerConfirm`.
+ */
+function confirmId(value: unknown): string {
+  if (value === null || typeof value !== 'object' || !('kind' in value) || value.kind !== 'confirm') {
+    throw new Error('expected a host-key question')
+  }
+  if (!('id' in value) || typeof value.id !== 'string') throw new Error('expected a host-key question')
+  return value.id
+}
+
+/**
  * Boot a context with the services one case needs and load this package's plugin.
  * @param services - service doubles to provide, each standing in for one Host service.
  * @param workspaces - the directory the plugin keeps remote workspaces in.
@@ -351,7 +364,18 @@ describe('connect', () => {
 
   /** A registry double whose one host opens as `capabilities` scripts it. */
   const registryWith = (
-    capabilities: (handle: string, options: { readonly progress?: ExecHostOpenProgressReporter }) => Promise<unknown>,
+    capabilities: (
+      handle: string,
+      options: {
+        readonly progress?: ExecHostOpenProgressReporter
+        readonly confirm?: (question: {
+          hostname: string
+          port: number
+          keys: readonly { type: string; fingerprint: string }[]
+          detail: string
+        }) => Promise<boolean>
+      },
+    ) => Promise<unknown>,
   ) => ({
     limits: { maxMessageBytes: 1024 },
     list: () => [execHostInfo('build')],
@@ -440,6 +464,47 @@ describe('connect', () => {
       }),
     })
     await expect(collect(checking.connect('build', controller.signal))).rejects.toBe(reason)
+  })
+
+  it('asks the person to trust an unknown host key and continues only after Accept', async () => {
+    const remote = await boot({
+      execHostPolicy: hostService().service,
+      execHosts: registryWith(async (_handle, options) => {
+        const accepted = await options.confirm?.({
+          hostname: 'build.example', port: 22,
+          keys: [{ type: 'ED25519', fingerprint: 'SHA256:abc' }],
+          detail: 'Trust the SSH host key of build.example?',
+        })
+        if (accepted !== true) throw new HarnessError('untrusted', 'EXEC_HOST_SSH_HOST_KEY_UNTRUSTED')
+      }),
+    })
+    const stream = remote.connect('build', AbortSignal.timeout(5_000))[Symbol.asyncIterator]()
+    const asked = await stream.next()
+    expect(asked.done).toBe(false)
+    expect(asked.value).toMatchObject({ kind: 'confirm', hostname: 'build.example', port: 22 })
+    remote.answerConfirm(confirmId(asked.value), true)
+    await expect(stream.next()).resolves.toEqual({ done: true, value: undefined })
+  })
+
+  it('leaves an unknown host key untrusted when the person rejects it', async () => {
+    const remote = await boot({
+      execHostPolicy: hostService().service,
+      execHosts: registryWith(async (_handle, options) => {
+        const accepted = await options.confirm?.({
+          hostname: 'build.example', port: 22,
+          keys: [{ type: 'ED25519', fingerprint: 'SHA256:abc' }],
+          detail: 'Trust the SSH host key of build.example?',
+        })
+        if (accepted !== true) throw new HarnessError('untrusted', 'EXEC_HOST_SSH_HOST_KEY_UNTRUSTED')
+      }),
+    })
+    const stream = remote.connect('build', AbortSignal.timeout(5_000))[Symbol.asyncIterator]()
+    const asked = await stream.next()
+    remote.answerConfirm(confirmId(asked.value), false)
+    await expect(stream.next()).rejects.toMatchObject({
+      code: 'execHostOption/unavailable',
+      details: { host: 'build', reason: 'sshHostKeyUntrusted' },
+    })
   })
 })
 
@@ -997,6 +1062,29 @@ describe('a new Session of a remote workspace', () => {
     // The refusal is that call's alone: the next Session of the workspace is placed.
     await start(ctx, { cwd: path })
     expect(calls.slice(2)).toEqual([['setAllowedHosts', [host]], ['setCurrentHost', host, undefined]])
+  })
+
+  it('lets a person allow several machines on a Session so its model can switch hosts, and keeps a one-host workspace Session unable to switch', async () => {
+    const { ctx, remote, local, project } = await real()
+    const localSession = await start(ctx, { cwd: local })
+    expect(ctx.execHostPolicy.canSwitchHosts(localSession)).toBe(false)
+
+    const allowed = await remote.allowSessionHost(localSession.id, 'build', AbortSignal.timeout(10_000))
+    expect(allowed.allowed.map(machine => machine.kind === 'local' ? 'local' : machine.id)).toEqual(['local', 'build'])
+    expect(ctx.execHostPolicy.canSwitchHosts(localSession)).toBe(true)
+
+    await remote.selectSessionHost(localSession.id, 'build', AbortSignal.timeout(10_000))
+    expect(ctx.execHostPolicy.currentHost(localSession)).toMatchObject({ kind: 'exec-host', id: 'build' })
+    const switched = localSession.snapshotEvents().flatMap(event => event.type === 'workspace-root/change' ? [event.data] : [])
+    expect(switched.at(-1)).toMatchObject({ host: { id: 'build' } })
+
+    const { path } = await remote.createWorkspace('build', project, AbortSignal.timeout(10_000))
+    const workspace = await start(ctx, { cwd: path })
+    expect(ctx.execHostPolicy.allowedHosts(workspace)).toEqual([{ kind: 'exec-host', id: 'build', cwd: project }])
+    expect(ctx.execHostPolicy.canSwitchHosts(workspace)).toBe(false)
+    await expect(remote.disallowSessionHost(workspace.id, 'build')).rejects.toMatchObject({
+      code: 'execHostOption/selection-invalid',
+    })
   })
 
   it('selects the host under the cancellation signal of the Agent\'s creation', async () => {

@@ -1627,6 +1627,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RemoteError `execHostOption/unknown-host` when no listed execution host has the handle, or `execHostOption/unavailable` when the host cannot be reached or the Host runs no exec-host-policy service or execution-host registry.'],
       },
       {
+        signature: '@Remote answerConfirm(id: string, accepted: boolean): void',
+        description: 'Answer one host-key question an opening connection asked. Accept records the presented keys in the DSH known_hosts file; reject leaves them untrusted. A later connect with the same recorded key does not ask again.',
+        parameters: [{ name: 'id', description: 'question identity from the `connect` stream.' }, { name: 'accepted', description: 'whether the person trusts the presented keys.' }],
+        throws: ['RemoteError `execHostOption/confirm-unknown` when no opening connection is waiting for this id.'],
+      },
+      {
         signature: '@Remote async listDirectories(handle: string, path: string | undefined, signal: AbortSignal): Promise<ExecHostOptionListing>',
         description: 'List one directory of an execution host, as the browser dialog lists it. Omitting `path` lists the execution host\'s home directory.',
         parameters: [{ name: 'handle', description: 'execution host handle from {@link watchHosts}.' }, { name: 'path', description: 'absolute directory to list, or undefined for the execution host\'s home directory.' }, { name: 'signal', description: 'aborts the read.' }],
@@ -1639,6 +1645,34 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'handle', description: 'execution host handle from {@link watchHosts}.' }, { name: 'cwd', description: 'absolute directory on that execution host.' }, { name: 'signal', description: 'request cancellation.' }],
         returns: 'the local directory that stands for the canonical directory the execution host reported.',
         throws: ['RemoteError `execHostOption/unknown-host` when no listed execution host has the handle, `execHostOption/not-a-directory` when the path is missing or is not a directory on the host, `execHostOption/unavailable` when the execution host cannot be reached or the Host runs no exec-host-policy service or execution-host registry, or `execHostOption/workspace-failed` when the local directory cannot be created.'],
+      },
+      {
+        signature: '@Remote sessionAccess(sessionId: string): ExecHostOptionSessionAccess',
+        description: 'Read the machines one live Session may use and the machine its tool calls run on now. A Session with no recorded list may use the local machine alone.',
+        parameters: [{ name: 'sessionId', description: 'Session whose Agent is live.' }],
+        returns: 'the allowed machines, the current machine, and the local alias.',
+        throws: ['RemoteError `execHostOption/session-unavailable` when no live Agent owns the Session, or `execHostOption/unavailable` when the Host runs no exec-host-policy service.'],
+      },
+      {
+        signature: '@Remote async allowSessionHost(sessionId: string, handle: string | null, signal: AbortSignal): Promise<ExecHostOptionSessionAccess>',
+        description: 'Allow one machine on a live Session. The local machine is named with a null handle. A remote machine is opened first so its home directory can be recorded when the Session does not already list that host. The current host stays unchanged. The Session never receives every registered alias unless a person allows each one.',
+        parameters: [{ name: 'sessionId', description: 'Session whose Agent is live.' }, { name: 'handle', description: 'execution host handle, or null for the local machine.' }, { name: 'signal', description: 'cancellation while a remote host is opened.' }],
+        returns: 'the Session\'s access after the list is recorded.',
+        throws: ['RemoteError `execHostOption/session-unavailable` when no live Agent owns the Session, `execHostOption/unknown-host` when the handle names no listed host, `execHostOption/unavailable` when a required service or the host is unavailable, or `execHostOption/selection-invalid` when the list cannot be recorded.'],
+      },
+      {
+        signature: '@Remote async disallowSessionHost(sessionId: string, handle: string | null): Promise<ExecHostOptionSessionAccess>',
+        description: 'Remove one machine from a live Session\'s allowed hosts. The last remaining machine stays. Removing the machine the Session\'s calls run on leaves that selection; later calls on it are refused until a listed machine is selected.',
+        parameters: [{ name: 'sessionId', description: 'Session whose Agent is live.' }, { name: 'handle', description: 'execution host handle, or null for the local machine.' }],
+        returns: 'the Session\'s access after the list is recorded.',
+        throws: ['RemoteError `execHostOption/session-unavailable` when no live Agent owns the Session, `execHostOption/unavailable` when the Host runs no exec-host-policy service, or `execHostOption/selection-invalid` when the machine is the last remaining one or is not listed.'],
+      },
+      {
+        signature: '@Remote async selectSessionHost(sessionId: string, handle: string | null, signal: AbortSignal): Promise<ExecHostOptionSessionAccess>',
+        description: 'Run a live Session\'s following tool calls on one machine it already allows. The call contacts no host.',
+        parameters: [{ name: 'sessionId', description: 'Session whose Agent is live.' }, { name: 'handle', description: 'execution host handle, or null for the local machine.' }, { name: 'signal', description: 'cancellation before the selection is recorded.' }],
+        returns: 'the Session\'s access after the selection is recorded.',
+        throws: ['RemoteError `execHostOption/session-unavailable` when no live Agent owns the Session, `execHostOption/unavailable` when the Host runs no exec-host-policy service, or `execHostOption/selection-invalid` when the Session\'s allowed hosts do not hold the machine.'],
       },
     ],
   },
@@ -1720,11 +1754,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the file\'s absolute path on the execution host, once the copy succeeds.',
       },
       {
-        signature: 'async capabilities( handle: ExecHostHandle, options: { readonly signal: AbortSignal; readonly progress?: ExecHostOpenProgressReporter }, ): Promise<ExecHostCapabilities>',
+        signature: 'async capabilities( handle: ExecHostHandle, options: { readonly signal: AbortSignal readonly progress?: ExecHostOpenProgressReporter readonly confirm?: (question: ExecHostConfirmation) => Promise<boolean> }, ): Promise<ExecHostCapabilities>',
         description: 'Read what one execution host\'s daemon reports about itself: its platform, its working directory, its canonical home directory, and its sandbox capability. Opens or reuses the execution host\'s connection, so the facts are those of the daemon serving this registration; a daemon that goes idle and restarts reports the facts of its replacement.',
-        parameters: [{ name: 'handle', description: 'provider-owned execution host identifier.' }, { name: 'options', description: 'cancellation while the connection opens, and an optional reporter that receives the open\'s progress while this call waits for it: first the stage an open already in flight is in, then every stage and diagnostic line. A call that reconnects after the daemon hung up reports the second open as well, and a reporter that throws is logged without affecting the open.' }],
+        parameters: [{ name: 'handle', description: 'provider-owned execution host identifier.' }, { name: 'options', description: 'cancellation while the connection opens, an optional reporter that receives the open\'s progress while this call waits for it: first the stage an open already in flight is in, then every stage and diagnostic line, and an optional `confirm` callback for a transport trust decision. A call that reconnects after the daemon hung up reports the second open as well, and a reporter that throws is logged without affecting the open.' }],
         returns: 'the daemon\'s platform, working directory, canonical home directory, and sandbox capability.',
         throws: ['{ExecHostError} `EXEC_HOST_UNREACHABLE` when the daemon cannot be reached, `EXEC_HOST_DISPOSED` after disposal, and a transport\'s own `HarnessError`.'],
+      },
+      {
+        signature: 'async spawnTerminal(handle: ExecHostHandle, spec: ExecHostTerminalSpawn): Promise<ExecHostTerminalHandle>',
+        description: 'Open an interactive login shell on one execution host. The PTY stays process-local: it survives a plugin reload and ends when this registry is disposed or the transport\'s process ends. This does not open the daemon.',
+        parameters: [{ name: 'handle', description: 'provider-owned execution host identifier.' }, { name: 'spec', description: 'directory, dimensions, environment, cancellation and optional trust confirmation.' }],
+        returns: 'the live terminal.',
+        throws: ['{ExecHostError} `EXEC_HOST_UNREACHABLE` when the host is missing or cannot spawn a terminal, `EXEC_HOST_DISPOSED` after disposal, and a transport\'s own `HarnessError`.'],
       },
       {
         signature: 'define<A extends ExecHostValue, T, H extends ExecHostHandlers = Record<never, never>>( fn: ExecHostFunction<A, NoInfer<H>>, options: ExecHostDefineOptions<T, H>, ): ExecHostRunner<A, T>',
@@ -5806,6 +5847,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the existing or newly committed terminal.',
       },
       {
+        signature: 'registerLaunch(launch: TerminalRemoteLaunch): () => void',
+        description: 'Take over terminal allocation for Sessions whose shells do not run on this machine. One hook is active at a time; a later registration replaces the earlier one. The disposer restores the previous hook.',
+        parameters: [{ name: 'launch', description: 'returns a handle for a remote Session, or undefined to keep the local spawn.' }],
+        returns: 'a disposer that removes this registration.',
+      },
+      {
         signature: 'async openForAgent(agent: Agent, request: AgentTerminalRequest, signal: AbortSignal): Promise<AgentTerminal>',
         description: 'Open a terminal for the Session\'s Agent under a caller-resolved sandbox policy; it appears in every window that watches the Session, passes to the person on the person\'s first typed input and returns to the Agent when the person hands it back.',
         parameters: [{ name: 'agent', description: 'Session owner whose Agent requests the terminal.' }, { name: 'request', description: 'title, directory, dimensions, sandbox policy and shell preference.' }, { name: 'signal', description: 'allocation cancellation; a committed terminal outlives it.' }],
@@ -9448,7 +9495,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ExecHostOptionConnectProgress',
-    declaration: 'export type ExecHostOptionConnectProgress = {\n    readonly kind: \'stage\';\n    readonly stage: ExecHostOptionConnectStage;\n} | {\n    readonly kind: \'log\';\n    readonly line: string;\n};',
+    declaration: 'export type ExecHostOptionConnectProgress = {\n    readonly kind: \'stage\';\n    readonly stage: ExecHostOptionConnectStage;\n} | {\n    readonly kind: \'log\';\n    readonly line: string;\n} | {\n    readonly kind: \'confirm\';\n    readonly id: string;\n    readonly hostname: string;\n    readonly port: number;\n    readonly keys: readonly ExecHostOptionHostKey[];\n    readonly detail: string;\n};',
   },
   {
     name: 'ExecHostOptionConnectStage',
@@ -9463,8 +9510,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ExecHostOptionHost {\n    readonly handle: string;\n    readonly displayName: string;\n}',
   },
   {
+    name: 'ExecHostOptionHostKey',
+    declaration: 'export interface ExecHostOptionHostKey {\n    readonly type: string;\n    readonly fingerprint: string;\n}',
+  },
+  {
     name: 'ExecHostOptionListing',
     declaration: 'export interface ExecHostOptionListing {\n    readonly path: string;\n    readonly root: string;\n    readonly home: string;\n    readonly crumbs: readonly ExecHostOptionDirectory[];\n    readonly directories: readonly ExecHostOptionDirectory[];\n    readonly truncated: boolean;\n}',
+  },
+  {
+    name: 'ExecHostOptionSessionAccess',
+    declaration: 'export interface ExecHostOptionSessionAccess {\n    readonly allowed: readonly ExecHostOptionSessionMachine[];\n    readonly current: ExecHostOptionSessionMachine;\n    readonly localAlias: string;\n}',
+  },
+  {
+    name: 'ExecHostOptionSessionMachine',
+    declaration: 'export type ExecHostOptionSessionMachine = {\n    readonly kind: \'local\';\n} | {\n    readonly kind: \'exec-host\';\n    readonly id: string;\n    readonly cwd: string;\n    readonly displayName: string;\n};',
   },
   {
     name: 'ExecHostOptionWorkspace',
@@ -9491,8 +9550,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ExecHostSandboxRunner = \'bwrap\' | \'landlock\';',
   },
   {
+    name: 'ExecHostTerminalActivity',
+    declaration: 'export interface ExecHostTerminalActivity {\n    readonly state: \'idle\' | \'busy\' | \'unknown\';\n    readonly revision: number;\n}',
+  },
+  {
+    name: 'ExecHostTerminalForeground',
+    declaration: 'export interface ExecHostTerminalForeground {\n    readonly processGroupId: number;\n    readonly inputWaiting: boolean;\n}',
+  },
+  {
+    name: 'ExecHostTerminalHandle',
+    declaration: 'export interface ExecHostTerminalHandle {\n    readonly pid: number;\n    readonly output: Readable;\n    readonly done: Promise<{\n        readonly exitCode: number | null;\n        readonly signal: NodeJS.Signals | null;\n    }>;\n    write(data: string): Promise<void>;\n    resize(cols: number, rows: number): Promise<void>;\n    inspectForeground(): Promise<ExecHostTerminalForeground | undefined>;\n    inspectActivity(): Promise<ExecHostTerminalActivity>;\n    signalForeground(signal: ExecHostTerminalSignal): Promise<number>;\n    terminate(): Promise<void>;\n}',
+  },
+  {
+    name: 'ExecHostTerminalSignal',
+    declaration: 'export type ExecHostTerminalSignal = \'SIGINT\' | \'SIGTERM\' | \'SIGKILL\' | \'SIGTSTP\' | \'SIGHUP\';',
+  },
+  {
+    name: 'ExecHostTerminalSpawn',
+    declaration: 'export interface ExecHostTerminalSpawn {\n    readonly cwd: string;\n    readonly cols: number;\n    readonly rows: number;\n    readonly terminalType: string;\n    readonly env?: Readonly<Record<string, string>>;\n    readonly graceMs: number;\n    readonly signal: AbortSignal;\n    readonly confirm?: NonNullable<ExecHostOpenContext[\'confirm\']>;\n}',
+  },
+  {
     name: 'ExecHostTransport',
-    declaration: 'export interface ExecHostTransport {\n    open(context: ExecHostOpenContext): Promise<ExecHostChannel>;\n    copy?(request: ExecHostCopyRequest, options: ExecHostCopyOptions): Promise<\'copied\' | \'unsupported\'>;\n}',
+    declaration: 'export interface ExecHostTransport {\n    open(context: ExecHostOpenContext): Promise<ExecHostChannel>;\n    copy?(request: ExecHostCopyRequest, options: ExecHostCopyOptions): Promise<\'copied\' | \'unsupported\'>;\n    spawnTerminal?(spec: ExecHostTerminalSpawn): Promise<ExecHostTerminalHandle>;\n}',
   },
   {
     name: 'ExecHostValue',
@@ -14065,6 +14144,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TerminalReadResult',
     declaration: 'export interface TerminalReadResult {\n    text: string;\n    totalLines: number;\n    lineBegin: number;\n    lineEnd: number;\n    truncated: boolean;\n}',
+  },
+  {
+    name: 'TerminalRemoteLaunch',
+    declaration: 'export type TerminalRemoteLaunch = (agent: Agent, request: TerminalRemoteLaunchRequest, signal: AbortSignal) => Promise<{\n    readonly handle: SubprocessTerminalHandle;\n    readonly info: WebTerminalInfo;\n} | undefined>;',
+  },
+  {
+    name: 'TerminalRemoteLaunchRequest',
+    declaration: 'export interface TerminalRemoteLaunchRequest {\n    readonly id: WebTerminalId;\n    readonly cwd?: string;\n    readonly cols: number;\n    readonly rows: number;\n    readonly title: string;\n    readonly origin: \'agent\' | \'user\';\n    readonly sandboxMode?: WebTerminalInfo[\'sandboxMode\'];\n    readonly env?: Readonly<Record<string, string>>;\n}',
   },
   {
     name: 'TerminalResultView',

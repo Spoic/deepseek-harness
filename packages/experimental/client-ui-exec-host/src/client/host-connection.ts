@@ -30,6 +30,8 @@ export interface Opening {
   readonly logs: readonly string[]
   /** Why the attempt failed; absent while it runs. */
   readonly failure?: RemoteFailure
+  /** Host-key question waiting for Accept or Reject; absent when none is waiting. */
+  readonly confirm?: Extract<ExecHostOptionConnectProgress, { kind: 'confirm' }>
 }
 
 /** The current attempt and the commands that start and end one. */
@@ -67,9 +69,15 @@ export function useHostConnection(connect: ConnectHost, onConnected: (host: Exec
     stop()
     const abort = new AbortController()
     let view: NonNullable<typeof opening> = { host, visible, logs: [] }
-    const show = (change: Partial<typeof view>): void => {
+    const show = (change: Partial<typeof view>, dropConfirm = false): void => {
       if (abort.signal.aborted) return
-      view = { ...view, ...change }
+      const merged = { ...view, ...change }
+      if (dropConfirm) {
+        const { confirm: _cleared, ...rest } = merged
+        view = rest
+      } else {
+        view = merged
+      }
       setOpening(view)
     }
     const reveal = visible ? undefined : window.setTimeout(() => { show({ visible: true }) }, DIALOG_DELAY_MS)
@@ -78,10 +86,13 @@ export function useHostConnection(connect: ConnectHost, onConnected: (host: Exec
     void connect(host.handle, abort.signal, (progress) => {
       switch (progress.kind) {
         case 'stage':
-          show({ stage: progress.stage })
+          show({ stage: progress.stage }, true)
           return
         case 'log':
-          show({ logs: [...view.logs, progress.line].slice(-MAX_LOG_LINES) })
+          show({ logs: [...view.logs, progress.line].slice(-MAX_LOG_LINES) }, true)
+          return
+        case 'confirm':
+          show({ visible: true, confirm: progress })
           return
         default:
           assertNever(progress, 'execution-host connection progress')

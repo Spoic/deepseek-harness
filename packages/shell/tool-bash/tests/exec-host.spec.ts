@@ -446,7 +446,7 @@ describe('exec-host background bash', () => {
     expect(text(started)).toMatch(/^started background job bash-[0-9a-f]{16}$/)
     const { jobId } = started.value as { jobId: JobId }
     expect(started.value).toEqual({ kind: 'background', jobId, cwd: dir })
-    expect(ctx.jobs.get(jobId)).toMatchObject({ kind: 'bash', label: command, status: 'running' })
+    expect(ctx.jobs.get(jobId)).toMatchObject({ kind: 'bash', label: `build-host: ${command}`, status: 'running' })
     // The command waits for `go`, so it is still running: its output arrives once it exits.
     expect(text(await callJobs(ctx, 'job_output', { job_id: jobId }))).toBe('(no new output)\n[status: running]')
     await writeFile(path.join(dir, 'go'), '')

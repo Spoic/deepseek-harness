@@ -8,7 +8,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ExecHostRow, type ExecHostRowProps } from '../src/client/ExecHostRow.tsx'
 import type { ExecHostListStatus } from '../src/client/hosts.ts'
 import { en, type ExecHostLocaleKey } from '../src/client/locales.ts'
-import type { ExecHostOptionHost } from '../src/types.ts'
+import type { ExecHostOptionHost, ExecHostOptionSessionAccess } from '../src/types.ts'
+import type { SessionAccessStatus } from '../src/client/session-access.ts'
 
 afterEach(cleanup)
 
@@ -22,12 +23,19 @@ function renderRow(
   selection: { readonly id: string; readonly cwd: string } | null | undefined,
   hosts: readonly ExecHostOptionHost[] = HOSTS,
   status: ExecHostListStatus = 'listed',
+  access?: ExecHostOptionSessionAccess,
+  accessStatus?: SessionAccessStatus,
 ) {
+  const resolvedAccessStatus = accessStatus ?? (access === undefined ? 'pending' : 'ready')
+  const allow = async () => ({ ok: true as const, value: access ?? { allowed: [{ kind: 'local' as const }], current: { kind: 'local' as const }, localAlias: 'local' } })
   const props = {
     sessionId: 'sess' as SessionId,
     useProjection: (key: string) => key === 'workingDirectoryHost' ? selection : undefined,
     useExecHosts: bindSnapshotSelector(createSnapshotStore<readonly ExecHostOptionHost[]>(hosts)),
     useExecHostsStatus: bindSnapshotSelector(createSnapshotStore<ExecHostListStatus>(status)),
+    useSessionAccess: bindSnapshotSelector(createSnapshotStore<ExecHostOptionSessionAccess | undefined>(access)),
+    useSessionAccessStatus: bindSnapshotSelector(createSnapshotStore<SessionAccessStatus>(resolvedAccessStatus)),
+    allow, disallow: allow, select: allow,
     t,
   } as ExecHostRowProps
   return { view: render(<ExecHostRow {...props} />) }
@@ -58,7 +66,7 @@ it('explains where the Session runs when the row is tapped, as touch has no hove
   expect(screen.queryByRole('tooltip')).toBeNull()
   fireEvent.click(place)
   expect(screen.getByRole('tooltip').textContent).toBe(
-    'Tool calls run on Build box in /srv/app. The file tree, terminals, and diffs of this window show an empty folder on this machine.',
+    'Tool calls run on Build box in /srv/app. The file tree and diffs of this window show an empty folder on this machine.',
   )
 })
 
@@ -74,8 +82,20 @@ it('names a host by its handle once the stream of the Host\'s list failed, witho
   if (place === null) throw new Error('the row is not rendered')
   fireEvent.click(place)
   expect(screen.getByRole('tooltip').textContent).toBe(
-    'Tool calls run on build in /srv/app. The file tree, terminals, and diffs of this window show an empty folder on this machine.',
+    'Tool calls run on build in /srv/app. The file tree and diffs of this window show an empty folder on this machine.',
   )
+})
+
+it('lets a person allow another listed machine on the Session', () => {
+  const access: ExecHostOptionSessionAccess = {
+    allowed: [{ kind: 'local' }],
+    current: { kind: 'local' },
+    localAlias: 'local',
+  }
+  renderRow(null, HOSTS, 'listed', access)
+  expect(screen.getByText(en.allowTitle)).toBeTruthy()
+  expect(screen.getByRole('checkbox', { name: en.label })).toHaveProperty('checked', true)
+  expect(screen.getByRole('checkbox', { name: 'Build box' })).toHaveProperty('checked', false)
 })
 
 it('shows nothing with nothing to choose between, before the Host sent its hosts, and before the Session\'s projection arrived', () => {

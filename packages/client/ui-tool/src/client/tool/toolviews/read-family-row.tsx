@@ -12,6 +12,7 @@ import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-men
 import { toolFileTarget, type ToolFileInjected } from '../file-menu.ts'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
+import { projectedHostId, recordedHost } from '../models/recorded-path.ts'
 import { toolRowModel } from '../models/tool-call-model.ts'
 import { ToolRow, type ToolRowProps } from '../components/ToolRow.tsx'
 
@@ -38,16 +39,20 @@ export type ReadFamilyCard = Pick<ToolRowProps, 'read' | 'image' | 'renderSlot' 
  * @returns the assembled ToolRow.
  */
 export function readFamilyRow(
-  { toolName, block, cwd, home, openFile, resolveFilePath, resolveFileHost, sessionId, inspect, useDisclosure, t }: ReadFamilyRowProps,
+  {
+    toolName, block, cwd, home, openFile, resolveFilePath, resolveFileHost, sessionId, inspect, useDisclosure,
+    useProjection, t,
+  }: ReadFamilyRowProps,
   card: ReadFamilyCard,
   getTriggerProps: ContextMenuBindings['getTriggerProps'],
 ): ReactNode {
-  const model = toolRowModel(toolName, block, cwd, home)
+  const model = toolRowModel(toolName, block, cwd, home, undefined, projectedHostId(useProjection))
   const path = model.filePath
+  const recorded = 'kind' in block ? recordedHost(block.meta) : undefined
   return (
     <ToolRow
       fileContextMenuProps={getTriggerProps(path === undefined ? undefined
-        : () => toolFileTarget(sessionId, path, resolveFilePath, resolveFileHost, card.filePathLine))}
+        : () => toolFileTarget(sessionId, path, resolveFilePath, resolveFileHost, card.filePathLine, recorded))}
       useDisclosure={useDisclosure}
       t={t}
       variant={model.variant}
@@ -55,6 +60,7 @@ export function readFamilyRow(
       icon={<IconBrowseOutlineRegular size={14} />}
       title={t(model.titleKey)}
       summary={model.summary}
+      summarySuffix={model.host}
       bodyRaw={null}
       output={model.output}
       errorSummary={model.errorSummary}

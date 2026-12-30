@@ -30,6 +30,8 @@ export interface Config {
   maxReadBytes: number
   /** Register `user_terminal_list` and `user_terminal_read`, whose screen text enters the Session log and model requests. */
   readUserTerminals: boolean
+  /** TERM-to-KILL cleanup grace for a terminal opened on an execution host. */
+  disposeGraceMs: number
 }
 
 /** Largest delay a Node timer honors; longer delays fire at once. */
@@ -50,6 +52,7 @@ export const Config: z<Partial<Config>, Config> = z.object({
   timeoutMs: z.number().step(1).min(1).max(MAX_TIMER_MS).default(30_000),
   maxReadBytes: z.number().step(1).min(64).max(Number.MAX_SAFE_INTEGER).default(256 * 1024),
   readUserTerminals: z.boolean().default(true),
+  disposeGraceMs: z.number().step(1).min(1).max(MAX_TIMER_MS).default(1_000),
 })
 
 /**

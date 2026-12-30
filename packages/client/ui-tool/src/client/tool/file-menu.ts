@@ -13,8 +13,6 @@ export interface ToolFileInjected {
   resolveFileHost?: () => string | undefined
 }
 
-// Tool results record no host of their own, so file menus use the Session's current execution host.
-// TODO: Read the host from block.meta once tool results record it.
 function activeExecutionHost(ctx: Context, sessionId: SessionId): WorkingDirectoryHost | undefined {
   return (ctx.sessions.binding(sessionId)?.session.projections.faceOf('workingDirectoryHost').getSnapshot() as WorkingDirectoryHost | null | undefined) ?? undefined
 }
@@ -42,17 +40,20 @@ export function toolFileInject(ctx: Context): (sessionId: SessionId) => ToolFile
  * @param resolveFilePath - Resolve against the active directory.
  * @param resolveFileHost - Read the active execution host, absent for local files.
  * @param line - Line the row shows, when it names one.
+ * @param recorded - Host the settled result recorded; omitted while the call is still running.
  * @returns The menu target with an absolute path.
  */
 export function toolFileTarget(
   sessionId: SessionId, path: string, resolveFilePath: ToolFileInjected['resolveFilePath'],
   resolveFileHost: ToolFileInjected['resolveFileHost'], line?: number,
+  recorded?: { readonly id: string; readonly cwd?: string },
 ): ContextMenuTarget {
-  const hostId = resolveFileHost?.()
+  const hostId = recorded?.id ?? resolveFileHost?.()
+  const resolved = recorded?.cwd === undefined ? resolveFilePath(path) : resolveWorkspacePath(recorded.cwd, path)
   return {
     kind: 'file',
     value: {
-      sessionId, path: resolveFilePath(path), ...hostId === undefined ? {} : { hostId }, ...line === undefined ? {} : { line },
+      sessionId, path: resolved, ...hostId === undefined ? {} : { hostId }, ...line === undefined ? {} : { line },
     },
   }
 }

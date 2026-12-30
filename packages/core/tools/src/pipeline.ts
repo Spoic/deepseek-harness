@@ -514,6 +514,7 @@ export class ToolExecutionPipeline {
     } catch (error: unknown) {
       finalResult = this.materializeFinalResult(toolErrorResult(error))
     }
+    finalResult = stampExecutionHost(exec, finalResult)
     this.notifyResult(exec, finalResult)
     return finalResult
   }
@@ -864,6 +865,24 @@ function fuseToolSignals(caller: AbortSignal, wrapper: AbortSignal): FusedToolSi
     wrapper.addEventListener('abort', abortFromWrapper, { once: true })
   }
   return { signal: controller.signal, dispose }
+}
+
+/**
+ * Record the bound execution host on a settled result so a later host change cannot relabel the card.
+ * Existing object metadata keeps its fields; a non-object `meta` is left unchanged.
+ * @param exec - the prepared call, whose `host` is the machine the call ran on.
+ * @param result - the materialized result.
+ * @returns the result with `meta.host` when the call ran on a non-local host.
+ */
+function stampExecutionHost(exec: ToolRunContext, result: ToolExecutionResult): ToolExecutionResult {
+  if (exec.host === undefined) return result
+  const host = {
+    id: exec.host.id,
+    ...exec.host.cwd === undefined ? {} : { cwd: exec.host.cwd },
+  }
+  const meta = result.meta
+  if (meta !== undefined && (typeof meta !== 'object' || meta === null || Array.isArray(meta))) return result
+  return deepFreeze({ ...result, meta: { ...meta, host } })
 }
 
 /** Canonical result when cancellation supersedes success after body invocation. */

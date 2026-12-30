@@ -9,7 +9,10 @@ import { appendFile, mkdir } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname, isAbsolute, posix } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import type { ExecHostChannel, ExecHostConfirmation, ExecHostCopyRequest, ExecHostOpenContext, ExecHostTransport } from '@deepseek-ai/dsh-exec-host'
+import type {
+  ExecHostChannel, ExecHostConfirmation, ExecHostCopyRequest, ExecHostOpenContext, ExecHostTerminalHandle,
+  ExecHostTerminalSpawn, ExecHostTransport,
+} from '@deepseek-ai/dsh-exec-host'
 import { SubprocessExecutableNotFoundError } from '@deepseek-ai/dsh-subprocess'
 import { dshPath, expandHomePath } from '@deepseek-ai/dsh-home-paths'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
@@ -17,7 +20,7 @@ import schema from '@deepseek-ai/schemastery'
 import { z } from 'zod'
 import {
   commandRunner, connectTimeoutOption, describeEnd, fetchHostKeys, isKnownHost, remoteCommand, resolveDestination,
-  sshOptionQuote,
+  shellQuote, sshOptionQuote,
   type CommandRunner, type RemoteDaemon, type ScannedKey, type SshDestination,
 } from './openssh.ts'
 import { bootstrapDaemon, loadDaemon, type Installation } from './bootstrap/daemon.ts'
@@ -352,6 +355,24 @@ export function apply(ctx: Context, config: Config): void {
       throw new SshExecHostError('EXEC_HOST_SSH_COPY_FAILED',
         `Secure copy ${request.direction} for ${resolved.host} did not complete (${status}). `
         + `The destination may be incomplete.${result.stderr === '' ? '' : ` ${result.stderr}`}`)
+    },
+    async spawnTerminal(spec: ExecHostTerminalSpawn): Promise<ExecHostTerminalHandle> {
+      spec.signal.throwIfAborted()
+      if (!posix.isAbsolute(spec.cwd) || spec.cwd.includes('\0')) {
+        throw new SshExecHostError('EXEC_HOST_SSH_BOOTSTRAP_FAILED', `Terminal directory must be an absolute POSIX path on ${resolved.host}.`)
+      }
+      const connection = await prepareConnection(spec)
+      const [program, ...prefix] = resolved.ssh
+      const executable = await ctx.subprocess.resolveExecutable(program, undefined, spec.signal)
+      spec.signal.throwIfAborted()
+      // -tt allocates a remote PTY. The login shell starts in the requested directory; daemon stdio stays on -T.
+      const remote = `cd ${shellQuote(spec.cwd)} && exec "\${SHELL:-/bin/sh}" -l`
+      return await ctx.subprocess.spawnTerminal({
+        argv: [executable, ...prefix, '-tt', ...connection, '--', resolved.host, remote],
+        cwd, cols: spec.cols, rows: spec.rows, terminalType: spec.terminalType,
+        ...spec.env === undefined ? {} : { env: { ...spec.env } },
+        graceMs: spec.graceMs, signal: spec.signal,
+      })
     },
   }
   ctx.effect(() => ctx.execHosts.register(info, transport), 'exec-host-ssh.exec-host')

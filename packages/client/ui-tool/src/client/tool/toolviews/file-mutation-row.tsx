@@ -5,6 +5,7 @@ import { IconEditOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/cl
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { diffCardModel } from '../models/diff-card-model.ts'
+import { projectedHostId, recordedHost } from '../models/recorded-path.ts'
 import { toolRowModel } from '../models/tool-call-model.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
@@ -33,21 +34,23 @@ function contentKilobytes(block: FileMutationRowProps['block']): number | null {
  * settlement, with the applied diff available once the call settles.
  */
 export function FileMutationRow({
-  toolName, block, cwd, home, openFile, useContextMenu, sessionId, resolveFilePath, resolveFileHost, inspect, useDisclosure, t,
+  toolName, block, cwd, home, openFile, useContextMenu, sessionId, resolveFilePath, resolveFileHost,
+  inspect, useDisclosure, useProjection, t,
 }: FileMutationRowProps) {
   const { getTriggerProps } = useContextMenu()
-  const model = toolRowModel(toolName, block, cwd, home)
+  const model = toolRowModel(toolName, block, cwd, home, undefined, projectedHostId(useProjection))
   const path = model.filePath
+  const recorded = 'kind' in block ? recordedHost(block.meta) : undefined
   const diff = diffCardModel(block)
   const kilobytes = contentKilobytes(block)
   const size = kilobytes === null ? null : t('tool.preparing.content', { kilobytes })
   const fileTargetContextMenuProps = useCallback((target: string) =>
-    getTriggerProps(() => toolFileTarget(sessionId, target, resolveFilePath, resolveFileHost)),
-  [getTriggerProps, resolveFilePath, resolveFileHost, sessionId])
+    getTriggerProps(() => toolFileTarget(sessionId, target, resolveFilePath, resolveFileHost, undefined, recorded)),
+  [getTriggerProps, recorded, resolveFilePath, resolveFileHost, sessionId])
   return (
     <ToolRow
       fileContextMenuProps={getTriggerProps(path === undefined ? undefined
-        : () => toolFileTarget(sessionId, path, resolveFilePath, resolveFileHost))}
+        : () => toolFileTarget(sessionId, path, resolveFilePath, resolveFileHost, undefined, recorded))}
       useDisclosure={useDisclosure}
       t={t}
       variant={model.variant}
@@ -55,7 +58,7 @@ export function FileMutationRow({
       icon={FILE_MUTATION_ICON}
       title={t(model.titleKey)}
       summary={model.summary}
-      summarySuffix={size !== null && model.summary !== '' ? size : undefined}
+      summarySuffix={[model.host, size !== null && model.summary !== '' ? size : undefined].filter(Boolean).join(' · ') || undefined}
       output={model.output}
       errorSummary={model.errorSummary}
       diff={diff}

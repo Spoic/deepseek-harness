@@ -625,3 +625,16 @@ describe('SSH transport through real Loader composition', () => {
     await owner.fiber.dispose()
   })
 })
+
+it.skipIf(process.platform === 'win32')('opens a login-shell PTY on the host without starting the daemon', async () => {
+  const { ctx } = await boot({ config: { hostKeys: [fingerprint] } })
+  const chunks: Buffer[] = []
+  const terminal = await ctx.execHosts.spawnTerminal(ctx.execHosts.handle('box'), {
+    cwd: root!, cols: 80, rows: 24, terminalType: 'xterm-256color', graceMs: 1000,
+    signal: AbortSignal.timeout(15_000),
+  })
+  terminal.output.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+  await terminal.write('printf "pty-ok\\n"\n')
+  await expect.poll(() => Buffer.concat(chunks).toString(), { timeout: 10_000 }).toContain('pty-ok')
+  await terminal.terminate()
+})

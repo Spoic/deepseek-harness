@@ -116,6 +116,7 @@ function renderAction(script: {
     t: translator(script.dictionary ?? en),
     useExecHosts: bindSnapshotSelector(hosts),
     listDirectories, createWorkspace,
+    answerConfirm: async () => ({ ok: true as const, value: undefined }),
     renderFactorySlot: factories(script.defined ?? true),
   }
   const props = (busy: boolean) => ({ busy, addWorkspace: handed, connect: injected, ...seats }) as AddRemoteWorkspaceProps

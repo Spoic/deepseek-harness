@@ -773,6 +773,15 @@ Serves remote workspaces. The hosts it offers are the registered execution hosts
 @Remote({ mode: 'stream' }) async* connect(handle: string, signal: AbortSignal): AsyncIterable<ExecHostOptionConnectProgress>
 
 /**
+ * Answer one host-key question an opening connection asked. Accept records the presented keys in the DSH
+ * known_hosts file; reject leaves them untrusted. A later connect with the same recorded key does not ask again.
+ * @param id - question identity from the `connect` stream.
+ * @param accepted - whether the person trusts the presented keys.
+ * @throws RemoteError `execHostOption/confirm-unknown` when no opening connection is waiting for this id.
+ */
+@Remote answerConfirm(id: string, accepted: boolean): void
+
+/**
  * List one directory of an execution host, as the browser dialog lists it. Omitting `path` lists the execution host's
  * home directory.
  * @param handle - execution host handle from {@link watchHosts}.
@@ -805,6 +814,56 @@ Serves remote workspaces. The hosts it offers are the registered execution hosts
  *   created.
  */
 @Remote async createWorkspace(handle: string, cwd: string, signal: AbortSignal): Promise<ExecHostOptionWorkspace>
+
+/**
+ * Read the machines one live Session may use and the machine its tool calls run on now. A Session with no recorded
+ * list may use the local machine alone.
+ * @param sessionId - Session whose Agent is live.
+ * @returns the allowed machines, the current machine, and the local alias.
+ * @throws RemoteError `execHostOption/session-unavailable` when no live Agent owns the Session, or
+ *   `execHostOption/unavailable` when the Host runs no exec-host-policy service.
+ */
+@Remote sessionAccess(sessionId: string): ExecHostOptionSessionAccess
+
+/**
+ * Allow one machine on a live Session. The local machine is named with a null handle. A remote machine is opened
+ * first so its home directory can be recorded when the Session does not already list that host. The current host
+ * stays unchanged. The Session never receives every registered alias unless a person allows each one.
+ * @param sessionId - Session whose Agent is live.
+ * @param handle - execution host handle, or null for the local machine.
+ * @param signal - cancellation while a remote host is opened.
+ * @returns the Session's access after the list is recorded.
+ * @throws RemoteError `execHostOption/session-unavailable` when no live Agent owns the Session,
+ *   `execHostOption/unknown-host` when the handle names no listed host, `execHostOption/unavailable` when a
+ *   required service or the host is unavailable, or `execHostOption/selection-invalid` when the list cannot be
+ *   recorded.
+ */
+@Remote async allowSessionHost(sessionId: string, handle: string | null, signal: AbortSignal): Promise<ExecHostOptionSessionAccess>
+
+/**
+ * Remove one machine from a live Session's allowed hosts. The last remaining machine stays. Removing the machine
+ * the Session's calls run on leaves that selection; later calls on it are refused until a listed machine is
+ * selected.
+ * @param sessionId - Session whose Agent is live.
+ * @param handle - execution host handle, or null for the local machine.
+ * @returns the Session's access after the list is recorded.
+ * @throws RemoteError `execHostOption/session-unavailable` when no live Agent owns the Session,
+ *   `execHostOption/unavailable` when the Host runs no exec-host-policy service, or
+ *   `execHostOption/selection-invalid` when the machine is the last remaining one or is not listed.
+ */
+@Remote async disallowSessionHost(sessionId: string, handle: string | null): Promise<ExecHostOptionSessionAccess>
+
+/**
+ * Run a live Session's following tool calls on one machine it already allows. The call contacts no host.
+ * @param sessionId - Session whose Agent is live.
+ * @param handle - execution host handle, or null for the local machine.
+ * @param signal - cancellation before the selection is recorded.
+ * @returns the Session's access after the selection is recorded.
+ * @throws RemoteError `execHostOption/session-unavailable` when no live Agent owns the Session,
+ *   `execHostOption/unavailable` when the Host runs no exec-host-policy service, or
+ *   `execHostOption/selection-invalid` when the Session's allowed hosts do not hold the machine.
+ */
+@Remote async selectSessionHost(sessionId: string, handle: string | null, signal: AbortSignal): Promise<ExecHostOptionSessionAccess>
 ```
 
 Source: [`packages/experimental/client-ui-exec-host/src/index.ts`](../../packages/experimental/client-ui-exec-host/src/index.ts)

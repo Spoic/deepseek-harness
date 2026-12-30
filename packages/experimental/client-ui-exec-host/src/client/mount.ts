@@ -18,6 +18,7 @@ import { ExecHostMark } from './ExecHostMark.tsx'
 import { ExecHostRow } from './ExecHostRow.tsx'
 import { ExecHostList } from './hosts.ts'
 import { de, en, es, fr, ja, pt, ru, NS, zh } from './locales.ts'
+import { SessionAccessBook } from './session-access.ts'
 
 /** Services the plugin needs before it registers. */
 export const inject = ['remote', 'slots', 'locale']
@@ -50,6 +51,7 @@ function offerRemoteWorkspaces(ctx: Context, hosts: SnapshotStore<readonly ExecH
     },
     listDirectories: async (handle, path, signal) => await ctx.remote.execHostOption.listDirectories(handle, path, signal),
     createWorkspace: async (handle, cwd) => await ctx.remote.execHostOption.createWorkspace(handle, cwd),
+    answerConfirm: async (id, accepted) => await ctx.remote.execHostOption.answerConfirm(id, accepted),
   }
   ctx.effect(() => {
     let withdraw: (() => void) | undefined
@@ -83,6 +85,8 @@ function registerUi(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'execHost: dictionaries')
   const hosts = new ExecHostList(ctx)
   ctx.effect(() => async () => { await hosts.dispose() }, 'execHost: host list')
+  const access = new SessionAccessBook(ctx)
+  ctx.effect(() => () => { access.dispose() }, 'execHost: session access')
   offerRemoteWorkspaces(ctx, hosts.store)
   ctx.slots.inject('conversation.hero.workspace.mark', () => ctx.slots.register({
     name: 'conversation.hero.workspace.mark', id: MARK_ID, locale: NS, inject: () => hosts.face,
@@ -93,7 +97,12 @@ function registerUi(ctx: Context): void {
     id: ROW_ID,
     order: 10,
     locale: NS,
-    inject: () => hosts.face,
+    inject: sessionId => ({
+      hooks: { ...hosts.face.hooks, ...access.face(sessionId).hooks },
+      allow: access.face(sessionId).allow,
+      disallow: access.face(sessionId).disallow,
+      select: access.face(sessionId).select,
+    }),
   }, ExecHostRow))
 }
 
